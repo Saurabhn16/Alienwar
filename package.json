@@ -1,0 +1,23 @@
+{
+  "name": "the-last-16",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "game-server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm run dev -w game-server\" \"npm run dev -w client\"",
+    "test": "npm test -w game-server",
+    "typecheck": "concurrently -n server,client \"npm run typecheck -w game-server\" \"npm run typecheck -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm start -w game-server"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

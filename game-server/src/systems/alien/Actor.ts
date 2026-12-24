@@ -1,0 +1,72 @@
+import {
+  BODY_HEIGHT, CROUCH_BODY_HEIGHT, CROUCH_EYE_HEIGHT, EYE_HEIGHT, type AlienLevel, type AlienPowerId, type Vec3,
+} from "@last16/shared";
+import { AlienCoreSchema, type AvatarSchema, type PlayerSchema } from "../../state/MatchState";
+import { BLASTER, VITALS } from "../combat/CombatConfig";
+import { GLOBAL } from "./AlienBalanceConfig";
+
+/** Server-side view of one participant: joins the roster entry and the avatar, which clients cannot link. */
+export class Actor {
+  slows: { pct: number; until: number }[] = [];
+  /** End times of charges being regained, one entry per spent charge. */
+  recharges: number[] = [];
+  dash?: { dx: number; dz: number; speed: number; remainingMs: number };
+  spreadScale = 1;
+  spreadUntil = 0;
+  nextShotAt = 0;
+  lastHitAt = -Infinity;
+  lastCombatAt = 0;
+  calmShield = 0;
+
+  constructor(readonly playerId: string, readonly avatarId: string, readonly player: PlayerSchema, readonly avatar: AvatarSchema) {
+    this.refill();
+  }
+
+  get core(): AlienCoreSchema | undefined { return this.player.core; }
+  get own() { return this.player.own; }
+  get powerId() { return this.player.core?.powerId as AlienPowerId | undefined; }
+  get level() { return (this.player.core?.level ?? 1) as AlienLevel; }
+  get alive() { return this.player.alive; }
+  get position(): Vec3 { return { x: this.avatar.x, y: this.avatar.y, z: this.avatar.z }; }
+  get eye(): Vec3 {
+    return { x: this.avatar.x, y: this.avatar.y + (this.avatar.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT), z: this.avatar.z };
+  }
+  get height() { return this.avatar.crouching ? CROUCH_BODY_HEIGHT : BODY_HEIGHT; }
+
+  setAlive(alive: boolean) { this.player.alive = this.avatar.alive = alive; }
+
+  refill() {
+    this.own.health = VITALS.health;
+    this.own.shield = VITALS.shield;
+    this.own.ammo = BLASTER.magazine;
+    this.own.reloadEndsAt = 0;
+  }
+
+  bond(powerId: AlienPowerId): AlienCoreSchema {
+    if (this.player.core) throw new Error("player already has a core");
+    const core = new AlienCoreSchema();
+    core.powerId = powerId;
+    this.player.core = core;
+    this.avatar.powerId = powerId;
+    this.avatar.level = core.level;
+    this.recharges = [];
+    return core;
+  }
+
+  /** For debug commands only: the game never takes a core away. */
+  unbond() {
+    this.player.core = undefined;
+    this.avatar.powerId = "";
+    this.avatar.level = 0;
+  }
+
+  setLevel(level: AlienLevel) {
+    if (!this.player.core) return;
+    this.player.core.level = this.avatar.level = level;
+  }
+
+  slowPct(now: number) {
+    return Math.min(GLOBAL.maxSlowPct, this.slows.reduce((max, s) => (now < s.until ? Math.max(max, s.pct) : max), 0));
+  }
+  speedScale(now: number) { return 1 - this.slowPct(now) / 100; }
+}

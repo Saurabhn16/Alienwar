@@ -1,0 +1,58 @@
+import type { AlienLevel, AlienPowerId, ServerMessageType, Vec3 } from "@last16/shared";
+import { AvatarSchema, BarrierSchema, MatchState, PlayerSchema } from "../src/state/MatchState";
+import type { GameWorld } from "../src/systems/alien/AbilityHandler";
+import { Actor } from "../src/systems/alien/Actor";
+import { AlienAbilityService } from "../src/systems/alien/AlienAbilityService";
+import { CombatService } from "../src/systems/combat/CombatService";
+import { moveActor } from "../src/systems/movement";
+
+export const IDLE = { mx: 0, mz: 0, sprint: false, yaw: 0 };
+export const TICK = 1000 / 30;
+
+/** The real systems on a fake clock, wired together the way the room does it. z = 20 is open ground from x = 0 to 28. */
+export function createWorld() {
+  let now = 1_000_000, requests = 0;
+  const state = new MatchState();
+  const actors: Actor[] = [];
+  const sent: { to: string; type: ServerMessageType; payload: any }[] = [];
+  const world: GameWorld = {
+    now: () => now,
+    actors: () => actors,
+    hasLineOfSight: () => true,
+    sendTo: (actor, type, payload) => void sent.push({ to: actor.playerId, type, payload }),
+    addBarrier: ({ health, ...wall }) =>
+      void state.barriers.set(`b${state.barriers.size}`, Object.assign(new BarrierSchema(), wall, { health, maxHealth: health })),
+  };
+  const abilities = new AlienAbilityService(world);
+  const combat = new CombatService(world, state, {
+    onFired: (a) => abilities.interrupt(a, "FIRED"),
+    onDamaged: (a) => abilities.interrupt(a, "DAMAGED"),
+    onEliminated: (a) => abilities.stop(a),
+  }, () => 0);
+  return {
+    state, world, actors, sent, abilities, combat,
+    now: () => now,
+    pass(ms: number) { now += ms; },
+    add(id: string, x: number, power?: AlienPowerId, level: AlienLevel = 1) {
+      const actor = new Actor(id, `avatar-${id}`, new PlayerSchema(), new AvatarSchema());
+      actor.avatar.x = x;
+      actor.avatar.z = 20;
+      if (power) actor.bond(power);
+      actor.setLevel(level);
+      actors.push(actor);
+      return actor;
+    },
+    cast(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { abilities.use(actor, { requestId: `r${requests++}`, aim }); },
+    /** Runs whole server ticks. */
+    run(ms: number, inputs = new Map<Actor, typeof IDLE & { crouch?: boolean }>()) {
+      for (let left = ms; left > 1e-6; left -= TICK) {
+        const dt = Math.min(TICK, left);
+        now += dt;
+        for (const a of actors) if (a.alive && moveActor(a, inputs.get(a) ?? IDLE, now, dt)) abilities.interrupt(a, "SPRINTED");
+        combat.tick(dt / 1000);
+        abilities.tick();
+      }
+    },
+    lastCode: () => sent.filter((m) => m.type === "alien:rejected").at(-1)?.payload.code,
+  };
+}

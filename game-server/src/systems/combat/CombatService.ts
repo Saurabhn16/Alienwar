@@ -1,0 +1,118 @@
+import { rayBody, rayWall, rayWorld, type Vec3 } from "@last16/shared";
+import type { MatchState } from "../../state/MatchState";
+import type { Actor } from "../alien/Actor";
+import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
+import { DIAMONDHEAD_PASSIVE, FEEDBACK_PASSIVE } from "../alien/AlienBalanceConfig";
+import { BLASTER, VITALS } from "./CombatConfig";
+
+export interface CombatHooks {
+  onFired(actor: Actor): void;
+  onDamaged(actor: Actor): void;
+  onEliminated(victim: Actor): void;
+}
+
+/** Blaster, damage, reloading, shields and barriers. */
+export class CombatService {
+  constructor(
+    private readonly world: GameWorld,
+    private readonly state: MatchState,
+    private readonly hooks: CombatHooks,
+    private readonly random: () => number = Math.random,
+  ) {}
+
+  /** Call every tick while the trigger is held; the fire rate is enforced here. */
+  fire(shooter: Actor, aim: Vec3): void {
+    const now = this.world.now(), { own, avatar } = shooter;
+    if (!shooter.alive || avatar.revealEndsAt > now || own.reloadEndsAt > 0 || now < shooter.nextShotAt) return;
+    if (own.ammo === 0) return this.reload(shooter);
+    // Carries over up to one tick, so the real rate matches the configured one.
+    shooter.nextShotAt = Math.max(shooter.nextShotAt, now - 34) + BLASTER.shotIntervalMs;
+    own.ammo--;
+    this.enterCombat(shooter, now);
+    this.hooks.onFired(shooter);
+
+    const from = shooter.eye;
+    const dir = this.scatter(aim, BLASTER.spreadDeg * (now < shooter.spreadUntil ? shooter.spreadScale : 1));
+    let reach = rayWorld(from, dir, BLASTER.range);
+    let victim: Actor | undefined, barrierId: string | undefined;
+    for (const target of this.world.actors()) {
+      if (target === shooter || !target.alive) continue;
+      const t = rayBody(from, dir, target.avatar, target.height);
+      if (t !== null && t < reach) { reach = t; victim = target; }
+    }
+    for (const [id, barrier] of this.state.barriers.entries()) {
+      const t = rayWall(from, dir, barrier);
+      if (t !== null && t < reach) { reach = t; victim = undefined; barrierId = id; }
+    }
+
+    const to = { x: from.x + dir.x * reach, y: from.y + dir.y * reach, z: from.z + dir.z * reach };
+    sendNearby(this.world, from, "combat:shot", { avatarId: shooter.avatarId, from, to, hit: !!victim });
+    if (victim) {
+      shooter.lastHitAt = now;
+      this.damage(victim, BLASTER.damage);
+    } else if (barrierId) {
+      const barrier = this.state.barriers.get(barrierId)!;
+      barrier.health -= BLASTER.damage;
+      if (barrier.health <= 0) this.state.barriers.delete(barrierId);
+    }
+  }
+
+  reload(actor: Actor): void {
+    const now = this.world.now(), { own } = actor;
+    if (!actor.alive || own.reloadEndsAt > 0 || own.ammo === BLASTER.magazine) return;
+    const quick = actor.powerId === "FEEDBACK" && now - actor.lastHitAt <= FEEDBACK_PASSIVE.windowMs;
+    own.reloadEndsAt = now + BLASTER.reloadMs * (quick ? FEEDBACK_PASSIVE.reloadScale : 1);
+  }
+
+  damage(victim: Actor, amount: number): void {
+    if (!victim.alive || !(amount > 0)) return;
+    const { own } = victim, absorbed = Math.min(own.shield, amount);
+    own.shield -= absorbed;
+    own.health = Math.max(0, own.health - (amount - absorbed));
+    this.enterCombat(victim, this.world.now());
+    this.hooks.onDamaged(victim);
+    if (own.health === 0) {
+      victim.setAlive(false);
+      this.hooks.onEliminated(victim);
+    }
+  }
+
+  tick(dtSec: number): void {
+    const now = this.world.now();
+    for (const actor of this.world.actors()) {
+      const { own } = actor;
+      if (!actor.alive) continue;
+      if (own.reloadEndsAt > 0 && now >= own.reloadEndsAt) {
+        own.reloadEndsAt = 0;
+        own.ammo = BLASTER.magazine;
+      }
+      const { calmMs, shieldPerSecond, maxPerCalm } = DIAMONDHEAD_PASSIVE;
+      if (actor.powerId === "DIAMONDHEAD" && now - actor.lastCombatAt >= calmMs) {
+        const gain = Math.min(shieldPerSecond * dtSec, maxPerCalm - actor.calmShield, VITALS.shield - own.shield);
+        if (gain > 0) {
+          own.shield += gain;
+          actor.calmShield += gain;
+        }
+      }
+    }
+    for (const [id, barrier] of [...this.state.barriers.entries()]) if (now >= barrier.endsAt) this.state.barriers.delete(id);
+  }
+
+  private enterCombat(actor: Actor, now: number) {
+    actor.lastCombatAt = now;
+    actor.calmShield = 0;
+  }
+
+  /** Random direction inside a cone around `aim`. */
+  private scatter(aim: Vec3, spreadDeg: number): Vec3 {
+    const r = Math.tan((spreadDeg * Math.PI) / 180) * Math.sqrt(this.random()), a = this.random() * Math.PI * 2;
+    // Two axes perpendicular to the aim.
+    const flat = Math.hypot(aim.x, aim.z) || 1;
+    const right = { x: -aim.z / flat, y: 0, z: aim.x / flat };
+    const up = { x: -right.z * aim.y, y: right.z * aim.x - right.x * aim.z, z: right.x * aim.y };
+    const u = Math.cos(a) * r, v = Math.sin(a) * r;
+    const d = { x: aim.x + right.x * u + up.x * v, y: aim.y + up.y * v, z: aim.z + right.z * u + up.z * v };
+    const len = Math.hypot(d.x, d.y, d.z);
+    return { x: d.x / len, y: d.y / len, z: d.z / len };
+  }
+}

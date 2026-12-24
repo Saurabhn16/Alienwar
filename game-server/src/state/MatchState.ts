@@ -1,0 +1,78 @@
+import { Schema, MapSchema, type, view } from "@colyseus/schema";
+
+/** Fields marked @view() reach only clients whose StateView contains this core (its owner). */
+export class AlienCoreSchema extends Schema {
+  @type("string") powerId = "";
+  @type("uint8") level = 1;
+  @view() @type("uint16") evolutionEnergy = 0;
+  /** When the next charge returns. In the past if nothing is recharging. */
+  @view() @type("number") cooldownEndsAt = 0;
+  @view() @type("uint8") charges = 1;
+}
+
+/** Everything here is visible to its owner only. */
+export class PrivateSchema extends Schema {
+  @view() @type("number") health = 0;
+  @view() @type("number") shield = 0;
+  @view() @type("uint8") ammo = 0;
+  @view() @type("number") reloadEndsAt = 0;
+  /** The guaranteed core. Empty id means there is none. */
+  @view() @type("string") personalBoxId = "";
+  @view() @type("number") personalBoxX = 0;
+  @view() @type("number") personalBoxZ = 0;
+}
+
+/** Roster entry. Deliberately has no public link to an avatar, so future decoys cannot be told apart. */
+export class PlayerSchema extends Schema {
+  @type("string") sessionId = "";
+  @type("string") name = "";
+  @type("boolean") alive = true;
+  @type(AlienCoreSchema) core?: AlienCoreSchema;
+  @type(PrivateSchema) own = new PrivateSchema();
+}
+
+/** A visible body in the world, keyed by an opaque id. */
+export class AvatarSchema extends Schema {
+  @type("number") x = 0;
+  @type("number") y = 0;
+  @type("number") z = 0;
+  @type("number") yaw = 0;
+  @type("boolean") alive = true;
+  @type("boolean") crouching = false;
+  /** Percent. Below 100 while cloaked, never 0. */
+  @type("uint8") opacity = 100;
+  /** Footstep loudness in percent. */
+  @type("uint8") noise = 100;
+  @type("string") powerId = "";
+  @type("uint8") level = 0;
+  @type("number") windupEndsAt = 0;
+  @type("number") channelEndsAt = 0;
+  @type("number") revealEndsAt = 0;
+  @type("number") jammedUntil = 0;
+  @type("number") slowedUntil = 0;
+}
+
+export class BoxSchema extends Schema {
+  @type("string") kind = "DORMANT";
+  @type("number") x = 0;
+  @type("number") z = 0;
+}
+
+export class BarrierSchema extends Schema {
+  @type("number") x = 0;
+  @type("number") z = 0;
+  @type("number") yaw = 0;
+  @type("number") width = 0;
+  @type("number") height = 0;
+  @type("number") health = 0;
+  @type("number") maxHealth = 0;
+  @type("number") endsAt = 0;
+}
+
+export class MatchState extends Schema {
+  @type("number") roundStartedAt = 0;
+  @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
+  @type({ map: AvatarSchema }) avatars = new MapSchema<AvatarSchema>();
+  @type({ map: BoxSchema }) boxes = new MapSchema<BoxSchema>();
+  @type({ map: BarrierSchema }) barriers = new MapSchema<BarrierSchema>();
+}

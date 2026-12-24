@@ -1,0 +1,187 @@
+import { Client, type Room } from "@colyseus/sdk";
+import {
+  ALIENS, INTERACT_RANGE, type AlienLevel, type AlienPowerId, type AlienRarity, type BoxType,
+  type ServerMessages, type ServerMessageType, type Vec3,
+} from "@last16/shared";
+import type { MatchState } from "../../game-server/src/state/MatchState";
+import { playHit, playPulse, playReveal, playShot, playWindup } from "./sound";
+
+export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number }
+export interface Pulse { castId: string; x: number; z: number; radius: number; bornAt: number }
+
+export interface Tracer { id: number; from: Vec3; to: Vec3; bornAt: number }
+export interface Reveal { avatarId: string; powerId: AlienPowerId; rarity: AlienRarity; startedAt: number; endsAt: number }
+export interface NearbyBox { id: string; kind: BoxType; x: number; z: number; personal: boolean }
+
+/** The rarity shows first, then the alien. */
+export const REVEAL_NAME_AFTER_MS = 1000;
+export const RARITY_COLORS: Record<AlienRarity, string> = {
+  COMMON: "#a9d8ff", UNCOMMON: "#5cf08a", RARE: "#4c8dff", EPIC: "#b46bff", LEGENDARY: "#ffc93c", MYTHIC: "#ff5cd6",
+};
+export const rarityLabel = (rarity: AlienRarity) => rarity[0] + rarity.slice(1).toLowerCase();
+
+const TRACER_MS = 90;
+const TOKEN_KEY = "last16:reconnect";
+const PULSE_MS = 700;
+
+/** Connection plus short-lived visual effects. All rules live on the server. */
+export class Game {
+  readonly telegraphs = new Map<string, Telegraph>();
+  readonly pulses = new Map<string, Pulse>();
+  readonly tracers = new Map<number, Tracer>();
+  /** Keyed by avatar. */
+  readonly reveals = new Map<string, Reveal>();
+  yaw = 0;
+  hitAt = -Infinity;
+  private tracerId = 0;
+  notice = "";
+  private noticeUntil = 0;
+  private clockOffset = 0;
+
+  private constructor(readonly room: Room<any, MatchState>, readonly avatarId: string, readonly debug: boolean) {}
+
+  static async connect(name: string, onClosed: () => void): Promise<Game> {
+    const url = import.meta.env.DEV ? `ws://${location.hostname}:2567` : location.origin.replace(/^http/, "ws");
+    const client = new Client(url);
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    let room: Room<any, MatchState> | undefined;
+    if (token) room = (await client.reconnect(token).catch(() => undefined)) as typeof room;
+    room ??= (await client.joinOrCreate("match", { name })) as unknown as Room<any, MatchState>;
+    const joined = room;
+
+    // Registered before the first await so that no early message is missed.
+    let game: Game | undefined;
+    const on = <T extends ServerMessageType>(type: T, handle: (g: Game, payload: ServerMessages[T]) => void) =>
+      joined.onMessage(type as any, (payload: any) => game && handle(game, payload));
+    on("alien:ability:windup", (g, m) => {
+      if (g.telegraphs.has(m.castId)) return;
+      g.telegraphs.set(m.castId, { castId: m.castId, avatarId: m.avatarId, startsAt: g.serverNow(), endsAt: m.endsAt, radius: m.radius });
+      playWindup((m.endsAt - g.serverNow()) / 1000, g.volumeAt(m.origin));
+    });
+    on("alien:ability:cancelled", (g, m) => g.telegraphs.delete(m.castId));
+    on("alien:ability:activated", (g, m) => g.telegraphs.delete(m.castId));
+    on("alien:ability:effect", (g, m) => {
+      g.pulses.set(m.castId, { castId: m.castId, x: m.position.x, z: m.position.z, radius: m.radius, bornAt: performance.now() });
+      setTimeout(() => g.pulses.delete(m.castId), PULSE_MS);
+      playPulse(g.volumeAt(m.position));
+      if (m.affected.includes(g.avatarId)) g.say("Jammed! Minimap offline");
+    });
+    const reveal = (g: Game, avatarId: string, m: { powerId: AlienPowerId; rarity: AlienRarity; revealMs: number }) => {
+      const now = performance.now(), at = g.room.state.avatars.get(avatarId);
+      g.reveals.set(avatarId, { avatarId, powerId: m.powerId, rarity: m.rarity, startedAt: now, endsAt: now + m.revealMs });
+      setTimeout(() => g.reveals.delete(avatarId), m.revealMs);
+      playReveal(m.rarity, at ? g.volumeAt(at) : 1);
+    };
+    on("alien:core:awakened", (g, m) => reveal(g, g.avatarId, m));
+    on("alien:core:revealed", (g, m) => reveal(g, m.avatarId, m));
+    on("alien:core:surgeFeed", (g, m) => g.say(`A ${rarityLabel(m.rarity)} core has awakened somewhere in the city`));
+    on("alien:energy:updated", (g, m) => m.source !== "FIRST_CORE" && g.say(`+${m.delta} evolution energy`));
+    on("combat:shot", (g, m) => {
+      const id = ++g.tracerId, mine = m.avatarId === g.avatarId;
+      g.tracers.set(id, { id, from: m.from, to: m.to, bornAt: performance.now() });
+      setTimeout(() => g.tracers.delete(id), TRACER_MS);
+      playShot(g.volumeAt(m.from));
+      if (mine && m.hit) {
+        g.hitAt = performance.now();
+        playHit();
+      }
+    });
+    on("alien:rejected", (g, m) => g.say(REJECTIONS[m.code] ?? "Can't do that right now"));
+    joined.onReconnect(() => sessionStorage.setItem(TOKEN_KEY, joined.reconnectionToken));
+    joined.onLeave(() => {
+      sessionStorage.removeItem(TOKEN_KEY);
+      onClosed();
+    });
+
+    const self = await joined.request<any, { avatarId: string; debug: boolean }>("self");
+    const created = new Game(joined, self.avatarId, self.debug);
+    await created.syncClock();
+    sessionStorage.setItem(TOKEN_KEY, joined.reconnectionToken);
+    game = created;
+    return created;
+  }
+
+  serverNow() { return Date.now() + this.clockOffset; }
+  get me() { return this.room.state.avatars?.get(this.avatarId); }
+  get player() { return this.room.state.players?.get(this.room.sessionId); }
+
+  /** `direction` is the way the player is moving, used by dashes. */
+  castAbility(direction?: { x: number; z: number }) {
+    const dash = this.player?.core?.powerId === "XLR8" && direction && (direction.x || direction.z);
+    const aim = dash ? { ...direction, y: 0 } : { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) };
+    this.room.send("alien:ability:use", { requestId: this.requestId(), aim });
+  }
+
+  reload() { this.room.send("combat:reload"); }
+
+  openNearbyBox() {
+    const box = this.nearbyBox();
+    if (box) this.room.send("alien:box:open", { requestId: this.requestId(), boxId: box.id });
+  }
+
+  boxes(): NearbyBox[] {
+    const list = [...(this.room.state.boxes?.entries() ?? [])].map(([id, b]) => ({ id, kind: b.kind as BoxType, x: b.x, z: b.z, personal: false }));
+    const own = this.player?.own;
+    if (own?.personalBoxId) list.push({ id: own.personalBoxId, kind: "DORMANT", x: own.personalBoxX, z: own.personalBoxZ, personal: true });
+    return list;
+  }
+
+  /** The closest box this player could open right now. */
+  nearbyBox(): NearbyBox | undefined {
+    const me = this.me;
+    if (!me?.alive) return undefined;
+    const away = (b: NearbyBox) => Math.hypot(b.x - me.x, b.z - me.z);
+    return this.boxes()
+      .filter((b) => away(b) <= INTERACT_RANGE && !(this.player?.core && b.kind === "DORMANT"))
+      .sort((a, b) => away(a) - away(b))[0];
+  }
+
+  /** The alien an avatar should look like: hidden until its name has been revealed. */
+  shownPower(avatarId: string): keyof typeof ALIENS | undefined {
+    const reveal = this.reveals.get(avatarId);
+    if (reveal && performance.now() < reveal.startedAt + REVEAL_NAME_AFTER_MS) return undefined;
+    return (this.room.state.avatars.get(avatarId)?.powerId || undefined) as AlienPowerId | undefined;
+  }
+
+  // crypto.randomUUID needs HTTPS, which a LAN address does not have.
+  private requestId() { return crypto.getRandomValues(new Uint32Array(3)).join("-"); }
+
+  debugSend(command: string, payload: object = {}) { this.room.send(`debug:${command}`, payload); }
+  setLevel(level: AlienLevel) { this.debugSend("setLevel", { level }); }
+
+  say(text: string) {
+    this.notice = text;
+    this.noticeUntil = performance.now() + 2200;
+  }
+  currentNotice() { return performance.now() < this.noticeUntil ? this.notice : ""; }
+
+  /** Uses the quickest of a few round trips, which has the least error. */
+  private async syncClock() {
+    let best = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const sent = Date.now();
+      const server = await this.room.request<any, number>("time");
+      const trip = Date.now() - sent;
+      if (trip < best) {
+        best = trip;
+        this.clockOffset = server - (sent + trip / 2);
+      }
+    }
+  }
+
+  volumeAt(p: { x: number; z: number }) {
+    const me = this.me;
+    return me ? Math.max(0.08, 1 - Math.hypot(me.x - p.x, me.z - p.z) / 45) : 0.5;
+  }
+}
+
+const REJECTIONS: Record<string, string> = {
+  NO_CORE: "No alien core yet",
+  ON_COOLDOWN: "Core recharging",
+  NOT_ALIVE: "You are eliminated",
+  BOX_BUSY: "Someone is already opening this",
+  BOX_CONSUMED: "Already opened",
+  ALREADY_BONDED: "You already have a core",
+  OUT_OF_RANGE: "Get closer",
+  BUSY: "Not yet",
+};

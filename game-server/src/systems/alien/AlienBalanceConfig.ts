@@ -1,0 +1,111 @@
+import { RARITIES, type AlienLevel, type AlienPowerId, type AlienRarity, type BoxType } from "@last16/shared";
+
+export interface LevelBase { cooldownMs: number; charges?: number }
+export interface FeedbackLevel extends LevelBase { radius: number; jamMs: number; slowPct: number; slowMs: number }
+export interface GhostfreakLevel extends LevelBase { durationMs: number; opacityPct: number }
+export interface Xlr8Level extends LevelBase { distance: number }
+export interface DiamondheadLevel extends LevelBase { width: number; health: number; durationMs: number }
+
+export interface AlienPowerDefinition<L extends LevelBase = LevelBase> {
+  id: AlienPowerId;
+  /** The telegraph opponents see and hear. Must be above zero. */
+  windupMs: number;
+  counterplayHint: string;
+  levels: Record<AlienLevel, L>;
+}
+
+/** Every alien balance number lives in this file. */
+export const GLOBAL = {
+  maxSlowPct: 40,
+  effectImmunityMs: 3_000,
+  nearbyRadius: 60,
+} as const;
+
+/** Percent chance per rarity, by box type. */
+export const DROP_TABLES: Record<BoxType, Record<AlienRarity, number>> = {
+  DORMANT: { COMMON: 35, UNCOMMON: 28, RARE: 20, EPIC: 11, LEGENDARY: 5, MYTHIC: 1 },
+  UNSTABLE: { COMMON: 15, UNCOMMON: 25, RARE: 32, EPIC: 18, LEGENDARY: 8, MYTHIC: 2 },
+  SIGNAL: { COMMON: 0, UNCOMMON: 10, RARE: 35, EPIC: 33, LEGENDARY: 18, MYTHIC: 4 },
+};
+
+export const BOXES = {
+  dormantCount: 8,
+  unstableCount: 2,
+  /** Unstable and Signal boxes appear this close to the exposed centre. */
+  centreRadius: 22,
+  minSpacing: 18,
+  minFromSpawns: 9,
+  channelMs: 1_000,
+  channelMaxMove: 1,
+  revealMs: 2_500,
+  personalCoreAtMs: 120_000,
+  personalCoreMinDistance: 8,
+  personalCoreMaxDistance: 40,
+  signalAtMs: 300_000,
+} as const;
+
+export const ENERGY = { FIRST_CORE: 20, UNSTABLE_BOX: 20, SIGNAL_BOX: 30 } as const;
+
+export const FEEDBACK: AlienPowerDefinition<FeedbackLevel> = {
+  id: "FEEDBACK",
+  windupMs: 800,
+  counterplayHint: "Keep your distance while the pulse charges, or break line of sight.",
+  levels: {
+    1: { cooldownMs: 35_000, radius: 8, jamMs: 2_500, slowPct: 0, slowMs: 0 },
+    2: { cooldownMs: 33_000, radius: 9, jamMs: 3_000, slowPct: 0, slowMs: 0 },
+    3: { cooldownMs: 32_000, radius: 11, jamMs: 3_000, slowPct: 20, slowMs: 1_500 },
+  },
+};
+export const FEEDBACK_PASSIVE = { windowMs: 3_000, reloadScale: 0.9 } as const;
+
+export const GHOSTFREAK: AlienPowerDefinition<GhostfreakLevel> = {
+  id: "GHOSTFREAK",
+  windupMs: 400,
+  counterplayHint: "Look for the shimmer. Any hit ends the cloak.",
+  levels: {
+    1: { cooldownMs: 32_000, durationMs: 4_000, opacityPct: 30 },
+    2: { cooldownMs: 30_000, durationMs: 5_000, opacityPct: 25 },
+    3: { cooldownMs: 28_000, durationMs: 6_500, opacityPct: 25 },
+  },
+};
+export const GHOSTFREAK_NOISE = { crouchScale: 0.5, cloakScale: 0.4 } as const;
+
+export const XLR8: AlienPowerDefinition<Xlr8Level> = {
+  id: "XLR8",
+  windupMs: 150,
+  counterplayHint: "Aim ahead of the dash and punish the recovery.",
+  levels: {
+    1: { cooldownMs: 20_000, distance: 6 },
+    2: { cooldownMs: 18_000, distance: 7 },
+    3: { cooldownMs: 25_000, distance: 7, charges: 2 },
+  },
+};
+export const XLR8_DASH = { durationMs: 350, spreadScale: 3, spreadAfterMs: 400 } as const;
+
+export const DIAMONDHEAD: AlienPowerDefinition<DiamondheadLevel> = {
+  id: "DIAMONDHEAD",
+  windupMs: 400,
+  counterplayHint: "Walk around the wall, or through it.",
+  levels: {
+    1: { cooldownMs: 42_000, width: 3, health: 150, durationMs: 5_000 },
+    2: { cooldownMs: 40_000, width: 3, health: 200, durationMs: 5_500 },
+    3: { cooldownMs: 38_000, width: 4.5, health: 200, durationMs: 6_500 },
+  },
+};
+export const DIAMONDHEAD_WALL = { height: 2.2, ahead: 1.5 } as const;
+export const DIAMONDHEAD_PASSIVE = { calmMs: 8_000, shieldPerSecond: 3, maxPerCalm: 25 } as const;
+
+export function validateDefinition(def: AlienPowerDefinition): void {
+  if (!(def.windupMs > 0)) throw new Error(`${def.id}: windupMs must be above zero`);
+  if (!def.counterplayHint) throw new Error(`${def.id}: counterplayHint is required`);
+  for (const level of [1, 2, 3] as const) {
+    if (!(def.levels[level]?.cooldownMs > 0)) throw new Error(`${def.id}: level ${level} needs a cooldown`);
+  }
+}
+
+export function validateDropTable(name: string, table: Record<AlienRarity, number>): void {
+  const values = RARITIES.map((r) => table[r]);
+  if (values.some((v) => !Number.isInteger(v) || v < 0)) throw new Error(`${name}: chances must be whole and not negative`);
+  const total = values.reduce((a, b) => a + b, 0);
+  if (total !== 100) throw new Error(`${name}: chances total ${total}, not 100`);
+}
