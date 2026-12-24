@@ -13,17 +13,19 @@ const ALIEN_COLORS: Record<AlienPowerId, string> = {
 };
 const BOX_COLORS = { DORMANT: "#a9d8ff", UNSTABLE: "#ff9a3c", SIGNAL: "#ffe45c" } as const;
 const TRACER_UP = new THREE.Vector3(0, 1, 0);
+/** Phones get lighter graphics to stay smooth. */
+const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
 const damp = THREE.MathUtils.damp;
 
 export function Scene({ game }: { game: Game }) {
   return (
-    <Canvas shadows camera={{ fov: 65, position: [0, 6, 12] }}>
+    <Canvas shadows dpr={[1, SMALL_DEVICE ? 1.5 : 2]} camera={{ fov: 65, position: [0, 6, 12] }}>
       <color attach="background" args={["#141b2d"]} />
       <fog attach="fog" args={["#141b2d", 45, 130]} />
       <hemisphereLight args={["#d5e2ff", "#5b6478", 2.6]} />
       <directionalLight position={[36, 60, 24]} intensity={2.6} color="#fff1dc" castShadow
-        shadow-mapSize={[2048, 2048]} shadow-camera-left={-70} shadow-camera-right={70}
+        shadow-mapSize={SMALL_DEVICE ? [1024, 1024] : [2048, 2048]} shadow-camera-left={-70} shadow-camera-right={70}
         shadow-camera-top={70} shadow-camera-bottom={-70} shadow-camera-far={140} />
       <Arena />
       <Entities game={game} />
@@ -348,44 +350,28 @@ function crosshairTarget(game: Game, camera: THREE.Camera, skip: number): Vec3 {
 
 function Controls({ game }: { game: Game }) {
   const { gl, camera } = useThree();
-  const keys = useRef(new Set<string>());
-  const pitch = useRef(0.12);
-  const trigger = useRef({ held: false, tapped: false });
   const sinceSend = useRef(0);
   const focus = useRef(new THREE.Vector3());
-
-  /** Movement on the ground, relative to where the player looks. */
-  const heading = useRef(() => {
-    const k = (code: string) => (keys.current.has(code) ? 1 : 0);
-    const forward = k("KeyW") - k("KeyS"), right = k("KeyD") - k("KeyA");
-    const sin = Math.sin(game.yaw), cos = Math.cos(game.yaw);
-    return { x: -sin * forward + cos * right, z: -cos * forward - sin * right };
-  }).current;
 
   useEffect(() => {
     const canvas = gl.domElement;
     const down = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      keys.current.add(e.code);
-      if (e.code === "KeyQ") game.castAbility(heading());
+      game.keys.add(e.code);
+      if (e.code === "KeyQ") game.castAbility(game.heading());
       if (e.code === "KeyE") game.openNearbyBox();
       if (e.code === "KeyR") game.reload();
     };
-    const up = (e: KeyboardEvent) => keys.current.delete(e.code);
-    const release = () => {
-      keys.current.clear();
-      trigger.current.held = false;
-    };
+    const up = (e: KeyboardEvent) => game.keys.delete(e.code);
+    const release = () => game.releaseAll();
     const press = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      if (document.pointerLockElement === canvas) trigger.current = { held: true, tapped: true };
+      if (e.button !== 0 || matchMedia("(pointer: coarse)").matches) return;
+      if (document.pointerLockElement === canvas) game.trigger = { held: true, tapped: true };
       else void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
     };
-    const lift = () => { trigger.current.held = false; };
+    const lift = () => { game.trigger.held = false; };
     const look = (e: MouseEvent) => {
-      if (document.pointerLockElement !== canvas) return;
-      game.yaw -= e.movementX * 0.0025;
-      pitch.current = THREE.MathUtils.clamp(pitch.current + e.movementY * 0.002, -0.7, 1.2);
+      if (document.pointerLockElement === canvas) game.look(e.movementX * 0.0025, e.movementY * 0.002);
     };
     addEventListener("keydown", down);
     addEventListener("keyup", up);
@@ -401,7 +387,7 @@ function Controls({ game }: { game: Game }) {
       removeEventListener("mouseup", lift);
       canvas.removeEventListener("mousedown", press);
     };
-  }, [game, gl, heading]);
+  }, [game, gl]);
 
   useFrame((_, dt) => {
     const me = game.me;
@@ -413,7 +399,7 @@ function Controls({ game }: { game: Game }) {
     f.set(damp(f.x, me.x, 18, dt), damp(f.y, eye + 0.25, 14, dt), damp(f.z, me.z, 18, dt));
 
     // Over the right shoulder, pulled in if a wall is behind the player.
-    camera.rotation.set(-pitch.current, game.yaw, 0, "YXZ");
+    camera.rotation.set(-game.pitch, game.yaw, 0, "YXZ");
     const offset = new THREE.Vector3(0.75, 0.15, 4.2).applyEuler(camera.rotation);
     const wanted = offset.length(), back = offset.clone().divideScalar(wanted);
     const distance = Math.max(0.4, Math.min(wanted, rayWorld(f, back, wanted) - 0.25));
@@ -422,13 +408,13 @@ function Controls({ game }: { game: Game }) {
     sinceSend.current += dt;
     if (sinceSend.current < INPUT_INTERVAL || !game.room.connection.isOpen) return;
     sinceSend.current = 0;
-    const { x, z } = heading();
-    const fire = trigger.current.held || trigger.current.tapped;
-    trigger.current.tapped = false;
+    const { x, z } = game.heading();
+    const fire = game.trigger.held || game.trigger.tapped;
+    game.trigger.tapped = false;
     const target = fire ? crosshairTarget(game, camera, distance) : undefined;
     game.room.send("input", {
       mx: x, mz: z, yaw: game.yaw,
-      sprint: keys.current.has("ShiftLeft"), crouch: keys.current.has("KeyC"), fire,
+      sprint: game.keys.has("ShiftLeft") || game.touch.sprint, crouch: game.keys.has("KeyC") || game.touch.crouch, fire,
       aim: target && { x: target.x - me.x, y: target.y - eye, z: target.z - me.z },
     });
   });

@@ -32,6 +32,12 @@ export class Game {
   /** Keyed by avatar. */
   readonly reveals = new Map<string, Reveal>();
   yaw = 0;
+  /** Camera tilt; positive looks down. */
+  pitch = 0.12;
+  /** What the player is holding right now, from keyboard, mouse or touch. */
+  readonly keys = new Set<string>();
+  readonly touch = { x: 0, y: 0, sprint: false, crouch: false };
+  trigger = { held: false, tapped: false };
   hitAt = -Infinity;
   private tracerId = 0;
   notice = "";
@@ -105,6 +111,25 @@ export class Game {
   serverNow() { return Date.now() + this.clockOffset; }
   get me() { return this.room.state.avatars?.get(this.avatarId); }
   get player() { return this.room.state.players?.get(this.room.sessionId); }
+
+  look(right: number, down: number) {
+    this.yaw -= right;
+    this.pitch = Math.max(-0.7, Math.min(1.2, this.pitch + down));
+  }
+
+  /** Wanted movement on the ground, relative to where the player looks. */
+  heading() {
+    const k = (code: string) => (this.keys.has(code) ? 1 : 0);
+    const forward = k("KeyW") - k("KeyS") + this.touch.y, right = k("KeyD") - k("KeyA") + this.touch.x;
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    return { x: -sin * forward + cos * right, z: -cos * forward - sin * right };
+  }
+
+  releaseAll() {
+    this.keys.clear();
+    this.trigger.held = false;
+    Object.assign(this.touch, { x: 0, y: 0, sprint: false, crouch: false });
+  }
 
   /** `direction` is the way the player is moving, used by dashes. */
   castAbility(direction?: { x: number; z: number }) {

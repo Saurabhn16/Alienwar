@@ -1,5 +1,6 @@
 import { ALIEN_IDS, ALIENS, ARENA_HALF, OBSTACLES, type AlienPowerId } from "@last16/shared";
 import { useEffect, useState } from "react";
+import { TouchControls, useTouch } from "./TouchControls";
 import { RARITY_COLORS, rarityLabel, REVEAL_NAME_AFTER_MS, type Game, type Reveal } from "./game";
 
 /** Dormant boxes show on the map only this close; the others are always marked. */
@@ -7,6 +8,7 @@ const DORMANT_MARKER_RANGE = 30;
 const BOX_NAMES = { DORMANT: "Dormant Core", UNSTABLE: "Unstable Core", SIGNAL: "Signal Core" } as const;
 
 export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void }) {
+  const touch = useTouch();
   const [, tick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 50);
@@ -23,7 +25,8 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
   const opening = me.channelEndsAt > now;
 
   return (
-    <div className="hud">
+    <div className={touch ? "hud on-touch" : "hud"}>
+      {touch && <TouchControls game={game} />}
       <div className="top"><b>{alive}</b> players remaining · {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}</div>
       <Minimap game={game} jammed={me.jammedUntil > now} />
       {me.alive && !reveal && <div className={`crosshair ${performance.now() - game.hitAt < 120 ? "hit" : ""}`} />}
@@ -33,7 +36,7 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
 
       {opening && <div className="prompt"><div className="bar"><i style={{ width: `${100 - (me.channelEndsAt - now) / 10}%` }} /></div>Opening… hold still</div>}
       {box && !opening && !reveal && (
-        <div className="prompt"><kbd>E</kbd> {core ? "Drain for energy" : "Open"}: {box.personal ? "your personal core" : BOX_NAMES[box.kind]}</div>
+        <div className="prompt">{!touch && <kbd>E</kbd>} {core ? "Drain for energy" : "Open"}: {box.personal ? "your personal core" : BOX_NAMES[box.kind]}</div>
       )}
       {!box && !core && own.personalBoxId && !reveal && <div className="prompt">Your personal core has landed. Follow the pale beam.</div>}
 
@@ -41,8 +44,8 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
         <Meter label="Shield" value={own.shield} max={50} color="#5fb4ff" />
         <Meter label="Health" value={own.health} max={100} color="#6fe08f" />
       </div>
+      {me.slowedUntil > now && <div className="slowed">Slowed</div>}
       <div className="loadout">
-        {me.slowedUntil > now && <div className="slowed">Slowed</div>}
         <div className="ammo">{own.reloadEndsAt > 0 ? "Reloading" : <><b>{own.ammo}</b> / 24</>}</div>
         <Ability game={game} revealing={!!reveal} />
       </div>
@@ -98,7 +101,7 @@ function Debug({ game }: { game: Game }) {
     [...list].sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
   const others = [...game.room.state.avatars.entries()].filter(([id, a]) => id !== game.avatarId && a.alive).map(([, a]) => a);
   return (
-    <details className="debug" open>
+    <details className="debug" open={!matchMedia("(pointer: coarse)").matches}>
       <summary>Debug</summary>
       <div className="row">{ALIEN_IDS.map((id) => (
         <button key={id} aria-pressed={core?.powerId === id} onClick={() => game.debugSend("grantCore", { powerId: id })}>{ALIENS[id].name}</button>

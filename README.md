@@ -11,6 +11,8 @@ To host it, `npm run build` then `npm start` serves the page and multiplayer tog
 
 Live: https://alienwar-one.vercel.app (page on Vercel, multiplayer server on Railway). Update with `vercel deploy --prod` for the page and `railway up` for the server.
 
+Phones and tablets get touch controls automatically (`client/src/TouchControls.tsx`).
+
 Open the game in two tabs to play against yourself. `npm run dev` turns on debug buttons; `npm start -w game-server` runs without them.
 
 - `game-server/src/systems/alien/`: power rules. All balance numbers are in `AlienBalanceConfig.ts`.

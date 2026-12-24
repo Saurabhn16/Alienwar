@@ -6,6 +6,15 @@ import { Scene } from "./Scene";
 import { unlockAudio } from "./sound";
 import "./styles.css";
 
+/** Phones play best full screen and sideways. iPhones do not allow this, so it may do nothing. */
+async function goLandscape() {
+  if (!matchMedia("(pointer: coarse)").matches) return;
+  try {
+    await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    await (screen.orientation as ScreenOrientation & { lock(o: string): Promise<void> }).lock("landscape");
+  } catch { /* the player can still turn the phone */ }
+}
+
 function App() {
   const [game, setGame] = useState<Game>();
   const [name, setName] = useState("");
@@ -15,6 +24,7 @@ function App() {
   async function join(e?: FormEvent) {
     e?.preventDefault();
     unlockAudio();
+    goLandscape();
     setBusy(true);
     setError("");
     try {

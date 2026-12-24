@@ -2,6 +2,7 @@
 html, body, #root { height: 100%; margin: 0; }
 body { background: #141b2d; color: #eef3ff; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; }
 button, input { font: inherit; color: inherit; }
+input { font-size: 16px; }
 button { cursor: pointer; border: 1px solid #56698f; background: #26324c; padding: 6px 10px; border-radius: 4px; }
 button:hover { background: #33425f; }
 button[aria-pressed="true"] { background: #17617f; border-color: #5fd4ff; }
@@ -33,7 +34,7 @@ button[aria-pressed="true"] { background: #17617f; border-color: #5fd4ff; }
 .ammo { font-size: 16px; font-variant-numeric: tabular-nums; }
 .ammo b { font-size: 28px; }
 kbd { font: 700 16px system-ui; border: 1px solid #8fa3cc; border-radius: 4px; padding: 4px 9px; }
-.slowed { font-weight: 700; color: #ffd257; }
+.slowed { right: 14px; bottom: 140px; font-weight: 700; color: #ffd257; }
 .vitals { left: 14px; bottom: 44px; width: 250px; display: grid; gap: 6px; }
 .meter { display: grid; grid-template-columns: 52px 1fr 34px; gap: 8px; align-items: center; }
 .meter b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -53,3 +54,34 @@ kbd { font: 700 16px system-ui; border: 1px solid #8fa3cc; border-radius: 4px; p
 .debug button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 1000px) { .help { max-width: 55vw; } .vitals { bottom: 60px; } }
 @media (prefers-reduced-motion: reduce) { .map.jammed { animation: none; } }
+
+/* Phones and tablets */
+.touch { inset: 0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch > * { position: absolute; touch-action: none; }
+.look { inset: 0; }
+.stick-zone { left: 0; bottom: 0; width: 42%; height: 72%; }
+.stick { position: fixed; width: 104px; height: 104px; margin: -52px; border-radius: 50%; border: 2px solid #ffffff80; background: #0d132266; display: grid; place-items: center; pointer-events: none; }
+.stick.resting { left: calc(96px + env(safe-area-inset-left)); bottom: calc(76px + env(safe-area-inset-bottom)); margin: 0 0 -40px -40px; opacity: .6; }
+.stick.sprinting { border-color: #ffd257; }
+.stick i { width: 46px; height: 46px; border-radius: 50%; background: #ffffffb3; }
+.pad { --r: env(safe-area-inset-right); --b: env(safe-area-inset-bottom); width: 66px; height: 66px; padding: 0; border-radius: 50%; border: 2px solid #ffffff80; background: #0d1322b3; color: #fff;
+  display: grid; place-content: center; text-align: center; font-size: 12px; line-height: 1.15; font-weight: 600; }
+.pad b { display: block; font-size: 16px; }
+.pad:active { background: #33425f; }
+.pad:disabled { opacity: .5; }
+.pad[aria-pressed="true"] { background: #17617f; }
+.pad.fire { right: calc(22px + var(--r)); bottom: calc(26px + var(--b)); width: 92px; height: 92px; background: #b23a2ecc; font-size: 17px; }
+.pad.power { right: calc(126px + var(--r)); bottom: calc(18px + var(--b)); width: 84px; height: 84px; }
+.pad.reload { right: calc(100px + var(--r)); bottom: calc(114px + var(--b)); }
+.pad.crouch { right: calc(20px + var(--r)); bottom: calc(132px + var(--b)); }
+.pad.open { right: calc(222px + var(--r)); bottom: calc(30px + var(--b)); width: 76px; height: 76px; background: #d9f0ff; color: #06202c; font-size: 17px; }
+.on-touch .loadout, .on-touch .help { display: none; }
+.on-touch .vitals { bottom: auto; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); width: 180px; gap: 3px; font-size: 13px; }
+.on-touch .slowed { right: auto; bottom: auto; left: calc(14px + env(safe-area-inset-left)); top: 62px; }
+.on-touch .map { width: 104px; height: 104px; right: calc(12px + env(safe-area-inset-right)); font-size: 12px; }
+.on-touch .debug { top: 84px; }
+.on-touch .top { font-size: 13px; }
+.on-touch .prompt { top: 58%; font-size: 14px; }
+.on-touch .dead { z-index: 2; }
+@media (max-height: 500px) { .reveal { font-size: 16px; top: 18%; } .reveal strong { font-size: 38px; } .reveal p { font-size: 14px; } .dead { font-size: 34px; top: 30%; } .join h1 { font-size: 30px; } .join { gap: 9px; } }
+@media (max-width: 480px) { .on-touch .top { top: 124px; } .on-touch .vitals { width: 160px; } .reveal { width: 94vw; } .on-touch .prompt { top: 55%; } .stick-zone { height: 50%; } .pad.open { right: calc(24px + var(--r)); bottom: calc(212px + var(--b)); } }
