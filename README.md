@@ -9,6 +9,8 @@ THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Mile
 
 To host it, `npm run build` then `npm start` serves the page and multiplayer together on `PORT` (default 2567), with debug commands off. The `Dockerfile` does the same.
 
+Live: https://alienwar-one.vercel.app (page on Vercel, multiplayer server on Railway). Update with `vercel deploy --prod` for the page and `railway up` for the server.
+
 Open the game in two tabs to play against yourself. `npm run dev` turns on debug buttons; `npm start -w game-server` runs without them.
 
 - `game-server/src/systems/alien/`: power rules. All balance numbers are in `AlienBalanceConfig.ts`.

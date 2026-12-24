@@ -41,7 +41,8 @@ export class Game {
   private constructor(readonly room: Room<any, MatchState>, readonly avatarId: string, readonly debug: boolean) {}
 
   static async connect(name: string, onClosed: () => void): Promise<Game> {
-    const url = import.meta.env.DEV ? `ws://${location.hostname}:2567` : location.origin.replace(/^http/, "ws");
+    // VITE_SERVER_URL is for hosting the page apart from the game server, as on Vercel.
+    const url = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `ws://${location.hostname}:2567` : location.origin.replace(/^http/, "ws"));
     const client = new Client(url);
     const token = sessionStorage.getItem(TOKEN_KEY);
     let room: Room<any, MatchState> | undefined;
