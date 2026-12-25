@@ -38,15 +38,31 @@ float turnAt(vec3 p){
  return clamp(t,0.,1.);
 }`;
 
+/** Light running under an alien's skin. uVein: pattern size, line width, and 0 for cracks or 1 for ripples. */
+const VEINS = /* glsl */ `
+uniform float uGrain,uBump,uRim;uniform vec3 uSkin,uVein;varying vec2 vPart;
+vec3 h33(vec3 p){return fract(sin(vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6))))*43758.5453);}
+float veins(vec3 p){
+ float d;
+ if(uVein.z>.5)d=abs(fract(p.y*uVein.x+n3(p*vec3(9.,4.,9.))*2.6)-.5)*2.;
+ else{
+  vec3 q=p*uVein.x+(n3(p*22.)-.5)*.35,c=floor(q);float a=9.,b=9.;
+  for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)for(int k=-1;k<2;k++){vec3 o=c+vec3(i,j,k);float l=length(o+h33(o)-q);if(l<a){b=a;a=l;}else if(l<b)b=l;}
+  d=b-a;
+ }
+ float w=fwidth(d);
+ return (1.-smoothstep(uVein.y-w,uVein.y+w,d))+.22*exp(-d*7.);
+}`;
+
 /** Adds the transformation front, charge glow and cloak shimmer to a standard material. */
 function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, alien && { uGrain: { value: alien.grain }, uBump: { value: alien.bump }, uSkin: { value: new THREE.Color(alien.glow) } });
+    Object.assign(s.uniforms, u, alien && { uGrain: { value: alien.grain }, uBump: { value: alien.bump }, uSkin: { value: new THREE.Color(alien.glow) }, uVein: { value: new THREE.Vector3(...alien.vein) }, uRim: { value: alien.rim } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vBody;varying vec3 vRest;")
-      .replace("#include <skinning_vertex>", "#include <skinning_vertex>\nvBody=transformed;vRest=position;");
+      .replace("#include <common>", `#include <common>\nvarying vec3 vBody;varying vec3 vRest;${alien ? "varying vec2 vPart;" : ""}`)
+      .replace("#include <skinning_vertex>", "#include <skinning_vertex>\nvBody=transformed;vRest=position;" + (alien ? "vPart=uv;" : ""));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}${alien ? "uniform float uGrain,uBump;uniform vec3 uSkin;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}${alien ? VEINS : ""}`)
       .replace("#include <clipping_planes_fragment>", /* glsl */ `#include <clipping_planes_fragment>
         float front=0.;
         if(uMorph>0.&&uMorph<1.){float d=turnAt(vBody)-(uMorph*1.12-.06);if(${alien ? "d>0." : "d<0."})discard;front=1.-smoothstep(0.,.05,abs(d));}
@@ -54,7 +70,7 @@ function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) 
       .replace("#include <emissivemap_fragment>", /* glsl */ `#include <emissivemap_fragment>
         float rim=pow(1.-saturate(dot(normalize(vViewPosition),normal)),2.5);
         totalEmissiveRadiance+=uEdge*(front*3.2+uCharge*(rim*2.6+.35*smoothstep(.55,.8,n3(vBody*9.+vec3(0,-uTime*3.,0)))));
-        totalEmissiveRadiance+=uEdge*uCloak*rim*.7;`);
+        totalEmissiveRadiance+=uEdge*uCloak*rim*.7;${alien ? "totalEmissiveRadiance+=uSkin*rim*uRim*(1.-uCloak);" : ""}`);
     if (!alien) return;
     s.fragmentShader = s.fragmentShader
       // The alpha channel of the vertex colours marks parts that give off light.
@@ -63,8 +79,10 @@ function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) 
         {float fade=1.-smoothstep(4.,16.,length(vViewPosition));if(fade>0.){
         vec3 q=vRest*uGrain;float b=n3(q)*.6+n3(q*2.3)*.4;
         vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float det=dot(sx,r1);
-        vec3 g=sign(det)*(dFdx(b)*r1+dFdy(b)*r2)*.022*uBump*fade;normal=normalize(abs(det)*normal-g);}}`)
-      .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive+uSkin*vColor.a*uGlow*(1.-uCloak);");
+        vec3 g=sign(det)*(dFdx(b)*r1+dFdy(b)*r2)*.022*uBump*fade*(1.-min(1.,vPart.x*1.3));normal=normalize(abs(det)*normal-g);}}`)
+      .replace("vec3 totalEmissiveRadiance = emissive;", /* glsl */ `vec3 totalEmissiveRadiance = emissive+uSkin*vColor.a*uGlow*(1.-uCloak);
+        if(vPart.y>.02)totalEmissiveRadiance+=uSkin*veins(vRest)*smoothstep(.02,.8,vPart.y)*smoothstep(.34,.7,n3(vRest*5.5+3.))*(.3+1.1*n3(vRest*4.+vec3(0,-uTime*.9,0)))*uGlow*.55*(1.-uCloak);`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(roughness,.16,vPart.x);");
   };
   m.customProgramCacheKey = () => (alien ? "last16-alien" : "last16-human");
 }

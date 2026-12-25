@@ -11,6 +11,6 @@ for(const j of jobs){const[k,n,t,sz]=j.split(":");
  if(k==="prop"){await d.transform(weld(),flatten(),dedup(),join());let c=0;for(const m of d.getRoot().listMeshes())for(const p of m.listPrimitives())c+=p.getIndices().getCount()/3;const r=Math.min(1,+t/c);if(r<1)await d.transform(simplify({simplifier:MeshoptSimplifier,ratio:r,error:.02}));
   await d.transform(textureCompress({encoder:sharp,resize:[+sz||512,+sz||512]}))}
  if(d.getRoot().listTextures().length)await d.transform(ktx2(enc));
- await d.transform(prune({keepLeaves:true}),meshopt({encoder:MeshoptEncoder,level:k==="char"?"medium":"high"}));
+ await d.transform(prune({keepLeaves:true,keepAttributes:k==="char"}),meshopt({encoder:MeshoptEncoder,level:k==="char"?"medium":"high"}));
  await io.write(`${OUT}/${n}.glb`,d);const b=getBounds(d.getRoot().listScenes()[0]);
  console.log(k,n,"tris",d.getRoot().listMeshes().flatMap(m=>m.listPrimitives()).reduce((a,p)=>a+p.getIndices().getCount()/3,0),"min",b.min.map(v=>v.toFixed(2)).join(),"max",b.max.map(v=>v.toFixed(2)).join(),(fs.statSync(`${OUT}/${n}.glb`).size/1024|0)+"KB")}

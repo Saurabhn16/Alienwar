@@ -166,6 +166,8 @@ class Body {
       for (let i = 0; i < 14; i++) fx.emit({ at: A.set(x + (Math.random() - 0.5) * 0.45 - this.velocity.x * dt * Math.random(), 0.15 + Math.random() * 1.5, z + (Math.random() - 0.5) * 0.45 - this.velocity.z * dt * Math.random()), count: 1, color: species.glow, size: 0.035, grow: -0.05, life: 0.42, speed: 0.15, glow: true, alpha: 0.8 });
     }
     this.wasDashing = dashing;
+    // The finished alien sheds a little of what it is made of. Never while cloaked: that would give the player away.
+    if (a.alive && species && morph >= 1 && a.opacity === 100 && distance < 24 && Math.random() < dt * 9) this.shed(species.spread, species.glow, x, z);
     // Jammed gear spits sparks and short arcs that crawl over the body.
     if (a.alive && a.jammedUntil > server && Math.random() < dt * 38) {
       let turn = Math.random() * Math.PI * 2, h = 0.3 + Math.random() * 1.4;
@@ -179,6 +181,14 @@ class Body {
     }
     // A camera pressed against the player's back should not show the inside of the body.
     if (mine) root.visible = distance > 1.05 || a.y > 0.5;
+  }
+  private shed(kind: number, glow: string, x: number, z: number) {
+    const { fx } = this, turn = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.25, y = this.root.position.y;
+    const at = A.set(x + Math.cos(turn) * r, y + 0.4 + Math.random() * 1.3, z + Math.sin(turn) * r);
+    if (kind === 0) fx.emit({ at: at.setY(y + 1.5 + Math.random() * 0.4), count: 2, color: glow, size: 0.028, life: 0.3, speed: 1.5, gravity: 4, glow: true });
+    else if (kind === 1) fx.emit({ at, count: 1, color: glow, size: 0.035, life: 1.3, push: B.set(0, 0.3, 0), speed: 0.1, glow: true, alpha: 0.7 });
+    else if (kind === 2) fx.emit({ at, count: 1, color: glow, size: 0.028, life: 0.45, push: B.copy(this.velocity).multiplyScalar(-0.15), speed: 0.15, glow: true, alpha: 0.7 });
+    else fx.emit({ at, count: 1, color: glow, size: 0.045, life: 1.1, push: B.set(0, 0.22, 0), speed: 0.08, glow: true, alpha: 0.8 });
   }
   private pose = 0;
   private poseShape = GATHER;
