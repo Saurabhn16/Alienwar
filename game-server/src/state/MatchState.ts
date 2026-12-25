@@ -37,6 +37,9 @@ export class AvatarSchema extends Schema {
   @type("number") y = 0;
   @type("number") z = 0;
   @type("number") yaw = 0;
+  /** Where the body aims, in radians; positive looks down. For display only. */
+  @type("float32") pitch = 0;
+  @type("boolean") reloading = false;
   @type("boolean") alive = true;
   @type("boolean") crouching = false;
   /** Percent. Below 100 while cloaked, never 0. */

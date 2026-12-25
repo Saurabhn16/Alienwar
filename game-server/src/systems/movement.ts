@@ -1,6 +1,16 @@
-import { moveBy, stepMovement, type MoveInput } from "@last16/shared";
+import { GRAVITY, JUMP_SPEED, moveBy, stepMovement, type MoveInput } from "@last16/shared";
 import type { Actor } from "./alien/Actor";
 import { GHOSTFREAK_NOISE } from "./alien/AlienBalanceConfig";
+
+/** Jumps start only from the ground, and never while crouched or transforming. */
+function jump(actor: Actor, input: MoveInput, now: number, dtSec: number) {
+  const { avatar } = actor;
+  if (avatar.y === 0 && input.jump && !input.crouch && avatar.revealEndsAt <= now) actor.rise = JUMP_SPEED;
+  if (avatar.y === 0 && actor.rise === 0) return;
+  avatar.y += actor.rise * dtSec - (GRAVITY * dtSec * dtSec) / 2;
+  actor.rise -= GRAVITY * dtSec;
+  if (avatar.y <= 0) avatar.y = actor.rise = 0;
+}
 
 /** Applies one tick of movement. Returns true if the player actually sprinted. */
 export function moveActor(actor: Actor, input: MoveInput, now: number, dtMs: number): boolean {
@@ -19,6 +29,8 @@ export function moveActor(actor: Actor, input: MoveInput, now: number, dtMs: num
   avatar.x = pos.x;
   avatar.z = pos.z;
   avatar.yaw = input.yaw;
+  avatar.pitch = input.pitch ?? 0;
+  jump(actor, input, now, dtMs / 1000);
   avatar.crouching = input.crouch === true;
 
   let noise = avatar.crouching ? 50 : 100;

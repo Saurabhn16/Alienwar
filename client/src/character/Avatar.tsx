@@ -1,0 +1,302 @@
+import { useFrame } from "@react-three/fiber";
+import type { AlienPowerId } from "@last16/shared";
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
+import { RARITY_COLORS, type Game } from "../game";
+import type { Effects } from "../fx";
+import { playLand, playStep } from "../sound";
+import { alienMaterial, bodyUniforms, humanMaterial } from "./materials";
+import { Rig, type MotionInput } from "./rig";
+import { SPECIES } from "./species";
+import { createWeapon, EJECTOR, MUZZLE } from "./weapon";
+
+const { damp, clamp, smoothstep } = THREE.MathUtils;
+/** Seconds for the body to change, and for the pose that follows. */
+const CHANGE = 0.95, ENTRANCE = 0.75;
+const LOD_DISTANCE = 16;
+const ELECTRIC = "#ffb04d";
+const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
+
+/** Everything one player's body needs. Plain three.js, driven once per frame. */
+class Body {
+  readonly root = new THREE.Group();
+  readonly uniforms = bodyUniforms();
+  private readonly human = new Rig("soldier");
+  private alien?: Rig;
+  private power?: AlienPowerId;
+  private changedAt = -Infinity;
+  private readonly weapon = createWeapon();
+  private placed = false;
+  private readonly velocity = new THREE.Vector3();
+  private diedAt = -1;
+  private steps = 0;
+  private reloadStart = -1;
+  private height = 0;
+  private sparkle = 0;
+  private wasDashing = false;
+  /** Clients see a dash only as sudden speed. */
+  private dashUntil = 0;
+
+  constructor(private readonly id: string, private readonly game: Game, private readonly fx: Effects) {
+    const tint = id === game.avatarId ? "#ffffff" : ["#d8b48f", "#a9b8c9", "#c98f80", "#b9c48c", "#b7a3c4"][[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 5];
+    this.dress(this.human, (m) => humanMaterial(m, this.uniforms, tint));
+    this.root.add(this.human.root, this.weapon.root);
+  }
+
+  private dress(rig: Rig, make: (m: THREE.MeshStandardMaterial) => THREE.Material) {
+    const made = new Map<THREE.Material, THREE.Material>();
+    for (const mesh of rig.meshes) {
+      const from = mesh.material as THREE.MeshStandardMaterial;
+      if (!made.has(from)) made.set(from, make(from));
+      mesh.material = made.get(from)!;
+      mesh.frustumCulled = false; // the recorded bounds do not follow the pose
+    }
+    rig.root.rotation.y = Math.PI; // models face +z, the game looks along -z
+  }
+
+  private become(power: AlienPowerId | undefined, now: number) {
+    if (this.alien) {
+      this.root.remove(this.alien.root);
+      for (const m of new Set(this.alien.meshes.map((x) => x.material as THREE.Material))) m.dispose();
+      this.alien = undefined;
+    }
+    this.power = power;
+    if (!power) return;
+    const s = SPECIES[power];
+    this.alien = new Rig(s.body, s);
+    this.dress(this.alien, () => alienMaterial(s, this.uniforms));
+    this.root.add(this.alien.root);
+    this.uniforms.uSpread.value = s.spread;
+    this.uniforms.uEdge.value.set(s.glow);
+    this.changedAt = now;
+  }
+
+  update(dt: number, camera: THREE.Camera) {
+    const { game, fx, root, uniforms: u } = this, a = game.room.state.avatars.get(this.id);
+    if (!a) return;
+    const mine = this.id === game.avatarId, now = performance.now() / 1000, server = game.serverNow();
+    const power = game.shownPower(this.id);
+    if (power !== this.power) this.become(power, now);
+
+    // --- Where the body is
+    if (!this.placed || Math.hypot(a.x - root.position.x, a.z - root.position.z) > 4) {
+      root.position.set(a.x, a.y, a.z);
+      this.placed = true;
+      this.velocity.set(0, 0, 0);
+    }
+    const x = damp(root.position.x, a.x, 18, dt), z = damp(root.position.z, a.z, 18, dt), y = damp(root.position.y, a.y, 24, dt);
+    if (dt > 0) {
+      this.velocity.x = damp(this.velocity.x, (x - root.position.x) / dt, 13, dt);
+      this.velocity.z = damp(this.velocity.z, (z - root.position.z) / dt, 13, dt);
+    }
+    if (this.height > 0.12 && y < 0.05 && a.alive) {
+      const heavy = this.power ? SPECIES[this.power].weight : 0.35;
+      fx.emit({ at: A.set(x, 0.05, z), count: 4 + Math.round(heavy * 8), color: "#857c70", size: 0.18, grow: 0.9, life: 0.6, speed: 1 + heavy, alpha: 0.25 });
+      playLand(this.loudness(mine) * (0.5 + heavy * 0.5));
+    }
+    this.height = y > 0.12 ? y : y < 0.05 ? 0 : this.height;
+    root.position.set(x, y < 0.004 ? 0 : y, z);
+    const yaw = mine ? game.yaw : a.yaw;
+    root.rotation.y += Math.atan2(Math.sin(yaw - root.rotation.y), Math.cos(yaw - root.rotation.y)) * Math.min(1, dt * 16);
+
+    // --- What it is doing
+    const speed = Math.hypot(this.velocity.x, this.velocity.z), sin = Math.sin(root.rotation.y), cos = Math.cos(root.rotation.y);
+    const forward = -this.velocity.x * sin - this.velocity.z * cos, left = -this.velocity.x * cos + this.velocity.z * sin;
+    if (a.alive) this.diedAt = -1;
+    else if (this.diedAt < 0) this.diedAt = now;
+    if (!a.reloading) this.reloadStart = -1;
+    else if (this.reloadStart < 0) this.reloadStart = now;
+    if (this.power === "XLR8" && speed > 9) this.dashUntil = now + 0.12;
+    const dashing = now < this.dashUntil;
+
+    const reveal = game.reveals.get(this.id), since = now - this.changedAt;
+    const gathering = reveal ? clamp((performance.now() - reveal.startedAt) / 1000, 0, 1) : 0, charging = !!reveal && !this.power;
+    const casting = a.windupEndsAt > server && this.power;
+    const species = this.power && SPECIES[this.power];
+    let pose = species?.entrance, poseWeight = 0;
+    if (charging) { pose = GATHER; poseWeight = smoothstep(gathering, 0, 0.35); }
+    else if (casting && species) { pose = species.cast; poseWeight = 1; }
+    else if (species && reveal && since < CHANGE + ENTRANCE) poseWeight = smoothstep(since, 0.1, 0.5) * (1 - smoothstep(since, CHANGE + ENTRANCE - 0.3, CHANGE + ENTRANCE));
+    this.pose = damp(this.pose, poseWeight, 13, dt);
+    if (pose && poseWeight > 0) this.poseShape = pose;
+
+    const distance = camera.position.distanceTo(root.position);
+    const motion: MotionInput = {
+      vx: left, vz: forward, height: root.position.y, crouch: a.crouching, pitch: mine ? game.pitch * 0.85 : a.pitch,
+      aiming: mine && game.aiming, sinceShot: now - (game.firedAt.get(this.id) ?? -Infinity), sinceHurt: now - (game.hurtAt.get(this.id) ?? -Infinity),
+      reload: this.reloadStart < 0 ? -1 : (now - this.reloadStart) / 1.8, dead: this.diedAt < 0 ? -1 : now - this.diedAt,
+      pose: this.poseShape, poseWeight: this.pose, dashing, detailed: distance < 45,
+    };
+
+    // --- Transformation: the human burns away exactly where the alien appears.
+    const morph = this.alien ? smoothstep(since, 0, CHANGE) : 0;
+    u.uMorph.value = morph;
+    u.uTime.value = now;
+    u.uCharge.value = damp(u.uCharge.value, charging ? 0.25 + gathering : casting ? 0.55 : 0, 8, dt);
+    if (charging && reveal) u.uEdge.value.set(RARITY_COLORS[reveal.rarity]);
+    else if (species) u.uEdge.value.set(species.glow);
+    u.uGlow.value = 1.6 + a.level * 0.5 + (casting ? 2.5 + Math.sin(now * 45) : Math.sin(now * 2.2) * 0.35) + Math.max(0, 1 - since) * 3;
+
+    const shown = morph > 0.5 && this.alien ? this.alien : this.human;
+    this.human.root.visible = morph < 1;
+    if (this.human.root.visible) this.human.update(dt, motion);
+    if (this.alien) {
+      // Swells or stretches into its own size while it forms.
+      const grow = 0.86 + 0.14 * smoothstep(since, 0, CHANGE) + Math.sin(clamp(since / CHANGE, 0, 1) * Math.PI) * 0.05;
+      this.alien.root.scale.setScalar(grow);
+      this.alien.update(dt, motion);
+    }
+    const near = distance < LOD_DISTANCE;
+    for (const rig of [this.human, this.alien]) for (const m of rig?.meshes ?? []) m.visible = /lod1/.test(m.name) || /lod1/.test(m.parent!.name) ? !near : near;
+
+    this.death(motion.dead);
+    this.arm(shown, dt, a.alive, species?.gunScale ?? 1);
+    this.transformEffects(dt, { charging, gathering, since, reveal: !!reveal, x, z });
+    this.cloak(a.opacity, now);
+    if (shown.steps !== this.steps) {
+      this.steps = shown.steps;
+      if (a.alive && root.position.y < 0.05) {
+        const sprint = speed > 5.4;
+        playStep((a.noise / 100) * this.loudness(mine), species?.weight ?? 0.3);
+        if (sprint && a.opacity === 100) fx.emit({ at: A.set(x, 0.04, z), count: 2, color: "#8a8175", size: 0.1, grow: 0.5, life: 0.5, speed: 0.35, alpha: 0.18 });
+      }
+    }
+    if (dashing && species && dt > 0) {
+      if (!this.wasDashing) fx.emit({ at: A.set(x, 0.1, z), count: 16, color: "#8a8175", size: 0.22, grow: 1.4, life: 0.7, speed: 1.8, alpha: 0.35 });
+      for (let i = 0; i < 14; i++) fx.emit({ at: A.set(x + (Math.random() - 0.5) * 0.45 - this.velocity.x * dt * Math.random(), 0.15 + Math.random() * 1.5, z + (Math.random() - 0.5) * 0.45 - this.velocity.z * dt * Math.random()), count: 1, color: species.glow, size: 0.035, grow: -0.05, life: 0.42, speed: 0.15, glow: true, alpha: 0.8 });
+    }
+    this.wasDashing = dashing;
+    // Jammed gear spits sparks and short arcs that crawl over the body.
+    if (a.alive && a.jammedUntil > server && Math.random() < dt * 38) {
+      let turn = Math.random() * Math.PI * 2, h = 0.3 + Math.random() * 1.4;
+      const spin = Math.random() < 0.5 ? 0.17 : -0.17;
+      for (let i = 0; i < 9; i++) {
+        fx.emit({ at: A.set(x + Math.cos(turn) * 0.36, h, z + Math.sin(turn) * 0.36), count: 1, color: i % 3 ? ELECTRIC : "#fff1d6", size: 0.045, life: 0.11, glow: true });
+        turn += spin;
+        h += (Math.random() - 0.45) * 0.13;
+      }
+      fx.emit({ at: A.set(x, h, z), count: 2, color: ELECTRIC, size: 0.025, life: 0.4, speed: 2, gravity: 6, glow: true });
+    }
+    // A camera pressed against the player's back should not show the inside of the body.
+    if (mine) root.visible = distance > 1.05 || a.y > 0.5;
+  }
+  private pose = 0;
+  private poseShape = GATHER;
+
+  private loudness(mine: boolean) {
+    const me = this.game.me;
+    return mine || !me ? 0.45 : Math.max(0, 1 - Math.hypot(me.x - this.root.position.x, me.z - this.root.position.z) / 22);
+  }
+
+  /** Knees give way, then the body falls on its back and settles. */
+  private death(t: number) {
+    for (const rig of [this.human, this.alien]) {
+      if (!rig) continue;
+      const fall = t < 0 ? 0 : clamp((t - 0.1) / 0.62, 0, 1), k = fall * fall, settle = t > 0.72 ? Math.sin(Math.min(1, (t - 0.72) / 0.25) * Math.PI) * 0.045 : 0;
+      rig.root.rotation.set(-(Math.PI / 2 - 0.04) * k + settle, Math.PI, 0, "YXZ");
+      rig.root.position.set(0, 0.13 * k, 0);
+    }
+  }
+
+  private arm(rig: Rig, dt: number, alive: boolean, scale: number) {
+    const w = this.weapon.root;
+    const wanted = this.pose > 0.6 ? 0 : 1;
+    w.visible = wanted === 1;
+    this.weapon.magazine.visible = !rig.magazineOut;
+    if (alive) {
+      // Weapon space is the rig's space, which is turned half way round.
+      w.position.copy(rig.gun.position).multiplyScalar(rig.root.scale.x).applyQuaternion(rig.root.quaternion);
+      w.quaternion.copy(rig.root.quaternion).multiply(rig.gun.quaternion);
+      w.scale.setScalar(scale);
+      this.dropSpeed = 0;
+    } else if (w.position.y > 0.05) {
+      this.dropSpeed += 9.8 * dt;
+      w.position.y = Math.max(0.05, w.position.y - this.dropSpeed * dt);
+      w.rotation.z += (Math.PI / 2 - w.rotation.z) * Math.min(1, dt * 6);
+      w.rotation.x += -w.rotation.x * Math.min(1, dt * 6);
+    }
+  }
+  private dropSpeed = 0;
+
+  /** Called when the server reports a shot from this body. Returns where the round leaves the barrel. */
+  fire(): THREE.Vector3 {
+    const w = this.weapon.root;
+    w.updateWorldMatrix(true, false);
+    const muzzle = w.localToWorld(MUZZLE.clone());
+    if (this.root.visible && w.visible) {
+      this.fx.muzzle(muzzle, D.set(0, 0, 1).transformDirection(w.matrixWorld));
+      this.fx.shell(w.localToWorld(A.copy(EJECTOR)), B.set(-1, 0, 0).transformDirection(w.matrixWorld));
+    }
+    return muzzle;
+  }
+
+  private transformEffects(dt: number, s: { charging: boolean; gathering: number; since: number; reveal: boolean; x: number; z: number }) {
+    const { fx } = this, at = (r: number, h: number, turn: number) => A.set(s.x + Math.cos(turn) * r, h, s.z + Math.sin(turn) * r);
+    const beat = (rate: number) => { this.sparkle += dt * rate; const n = Math.floor(this.sparkle); this.sparkle -= n; return Math.min(n, 12); };
+    if (s.charging) {
+      // Energy spirals in from the ground and tightens around the body.
+      const color = "#" + this.uniforms.uEdge.value.getHexString();
+      for (let n = beat(90 + s.gathering * 120); n > 0; n--) {
+        const turn = Math.random() * Math.PI * 2, r = 1.5 - s.gathering * 0.9;
+        const p = at(r, Math.random() * 1.9, turn);
+        fx.emit({ at: p, count: 1, color, size: 0.05, life: 0.45, push: B.set(s.x - p.x - Math.sin(turn), 0.9, s.z - p.z + Math.cos(turn)).multiplyScalar(1.6), glow: true, drag: 0.4 });
+      }
+      return;
+    }
+    if (!this.power || s.since > CHANGE + 0.35) return;
+    const { spread, glow, weight } = SPECIES[this.power], k = s.since / CHANGE;
+    if (s.since < dt * 1.5 && s.reveal) fx.emit({ at: at(0, 1.1, 0), count: 1, color: glow, size: 1.6, grow: 5, life: 0.16, glow: true, alpha: 0.55 });
+    for (let n = beat(spread === 1 ? 70 : 150); n > 0 && k < 1.15; n--) {
+      const turn = Math.random() * Math.PI * 2, h = Math.random() * 1.9;
+      if (spread === 0) fx.emit({ at: at(0.35 + Math.random() * 0.3, h, turn), count: 2, color: Math.random() < 0.4 ? "#fff1d6" : glow, size: 0.045, life: 0.16, speed: 3.8, glow: true });
+      else if (spread === 1) {
+        fx.emit({ at: at(0.45, k * 1.8 * Math.random(), turn), count: 1, color: "#1b2c3a", size: 0.35, grow: 0.7, life: 0.9, speed: 0.25, push: B.set(-Math.sin(turn), 0.4, Math.cos(turn)), alpha: 0.3 });
+        if (Math.random() < 0.3) fx.emit({ at: at(0.4, h, turn), count: 1, color: glow, size: 0.05, life: 0.8, push: B.set(0, 0.5, 0), glow: true });
+      } else if (spread === 2) fx.emit({ at: at(0.5, h, turn), count: 1, color: glow, size: 0.05, life: 0.22, push: B.set(-Math.sin(turn), 0, Math.cos(turn)).multiplyScalar(9), glow: true, drag: 0.2 });
+      else {
+        fx.emit({ at: at(0.55, 0.02, turn), count: 1, color: "#3a3634", size: 0.09, life: 0.6, push: B.set(-Math.cos(turn) * 0.8, 3.2, -Math.sin(turn) * 0.8), gravity: 4, alpha: 1 });
+        if (Math.random() < 0.25) fx.emit({ at: at(0.4, h, turn), count: 1, color: glow, size: 0.06, life: 0.4, speed: 0.6, glow: true });
+      }
+    }
+    // The finished form plants its feet.
+    if (s.reveal && s.since >= CHANGE * 0.62 && s.since - dt < CHANGE * 0.62) {
+      fx.emit({ at: at(0, 0.08, 0), count: 8 + Math.round(weight * 26), color: "#857c70", size: 0.3, grow: 1.4, life: 0.9, speed: 1.2 + weight * 2.6, alpha: 0.35 });
+      playLand(0.4 + weight * 0.6);
+    }
+  }
+
+  private cloak(opacity: number, now: number) {
+    const cloaked = opacity < 100, u = this.uniforms;
+    u.uCloak.value += ((cloaked ? 1 : 0) - u.uCloak.value) * 0.12;
+    if (u.uCloak.value < 0.01 && !cloaked) u.uCloak.value = 0;
+    const active = u.uCloak.value > 0;
+    // The shimmer keeps a cloaked player faintly noticeable.
+    const alpha = 1 - u.uCloak.value * (1 - Math.min(opacity, 30) / 100 - Math.sin(now * 9) * 0.06);
+    for (const rig of [this.human, this.alien]) for (const mesh of rig?.meshes ?? []) {
+      const m = mesh.material as THREE.MeshStandardMaterial;
+      if (m.transparent !== active) { m.transparent = active; m.needsUpdate = true; }
+      m.opacity = active ? alpha : 1;
+      mesh.castShadow = !active;
+      mesh.receiveShadow = true;
+    }
+    if (active) this.weapon.root.visible = false;
+  }
+
+  dispose() {
+    this.become(undefined, 0);
+    for (const m of new Set(this.human.meshes.map((x) => x.material as THREE.Material))) m.dispose();
+  }
+}
+
+/** Curled around the core while it wakes. */
+const GATHER = { left: [0.13, 1.12, 0.26] as [number, number, number], right: [-0.13, 1.08, 0.26] as [number, number, number], lean: 0.42, sink: 0.14 };
+
+export function Avatar({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const body = useMemo(() => new Body(id, game, fx), [id, game, fx]);
+  useEffect(() => {
+    game.bodies.set(id, body);
+    return () => { game.bodies.delete(id); body.dispose(); };
+  }, [body, game, id]);
+  useFrame(({ camera }, dt) => body.update(Math.min(dt, 0.1), camera));
+  return <primitive object={body.root} />;
+}

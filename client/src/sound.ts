@@ -23,9 +23,41 @@ export function playPulse(volume: number) {
   tone("square", 900, 60, 0.35, 0.18 * volume);
   tone("sawtooth", 2400, 200, 0.18, 0.1 * volume);
 }
-export const playShot = (volume: number) => tone("square", 700, 90, 0.07, 0.07 * volume);
+/** A burst of filtered noise: shots, impacts and footfalls. */
+function burst(seconds: number, volume: number, from: number, to: number, type: BiquadFilterType = "lowpass") {
+  if (!ctx || volume < 0.002) return;
+  noise ??= (() => {
+    const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  })();
+  const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain(), t = ctx.currentTime;
+  src.buffer = noise;
+  filter.type = type;
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(t, Math.random() * 0.5, seconds);
+}
+let noise: AudioBuffer | undefined;
+
+export function playShot(volume: number) {
+  burst(0.05, 0.42 * volume, 9000, 2500);
+  burst(0.26, 0.3 * volume, 2400, 180);
+  tone("sine", 170, 45, 0.09, 0.32 * volume);
+}
+export function playLand(volume: number) {
+  burst(0.16, 0.3 * volume, 700, 90);
+  tone("sine", 95, 38, 0.12, 0.4 * volume);
+}
 export const playHit = () => tone("triangle", 1500, 1900, 0.05, 0.14);
-export const playStep = (volume: number) => tone("sine", 120, 55, 0.05, 0.3 * volume);
+/** `weight` runs from 0, almost floating, to 1, a walking boulder. */
+export function playStep(volume: number, weight = 0.3) {
+  burst(0.06 + weight * 0.05, 0.2 * volume, 1500 - weight * 900, 260);
+  tone("sine", 115 - weight * 50, 45, 0.05 + weight * 0.05, (0.1 + weight * 0.35) * volume);
+}
 
 /** Rarer cores get a longer, higher climb, so they can be told apart by ear. */
 const REVEAL_NOTES: Record<AlienRarity, number[]> = {

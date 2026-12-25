@@ -27,7 +27,7 @@ The design document leaves these open or contradicts itself. This spec builds on
 
 ## 2. Assumed combat baseline
 
-**Names:** powers use the Ben 10 alien names, by decision of the project owner. This replaces the original-names rule in the design document. IDs use underscores (`BIG_CHILL`, `ALIEN_X`); display text uses the normal name ("Big Chill").
+**Names:** powers use the Ben 10 alien names, by decision of the project owner. This replaces the original-names rule in the design document. IDs use underscores (`BIG_CHILL`, `ALIEN_X`); display text uses the normal name ("Big Chill"). Since the graphics overhaul the four built powers appear on screen under original names (Arcmantle, Hollowmere, Skirr, Basaltor), because their models are original; the IDs are unchanged. The names are set in `shared/src/alien.ts`.
 
 No game code existed when this was written. If the real game differs, scale the values in section 5.
 

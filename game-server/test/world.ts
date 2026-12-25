@@ -44,7 +44,7 @@ export function createWorld() {
     },
     cast(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { abilities.use(actor, { requestId: `r${requests++}`, aim }); },
     /** Runs whole server ticks. */
-    run(ms: number, inputs = new Map<Actor, typeof IDLE & { crouch?: boolean }>()) {
+    run(ms: number, inputs = new Map<Actor, typeof IDLE & { crouch?: boolean; jump?: boolean }>()) {
       for (let left = ms; left > 1e-6; left -= TICK) {
         const dt = Math.min(TICK, left);
         now += dt;

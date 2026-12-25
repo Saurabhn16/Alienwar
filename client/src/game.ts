@@ -9,7 +9,7 @@ import { playHit, playPulse, playReveal, playShot, playWindup } from "./sound";
 export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number }
 export interface Pulse { castId: string; x: number; z: number; radius: number; bornAt: number }
 
-export interface Tracer { id: number; from: Vec3; to: Vec3; bornAt: number }
+export interface Shot { avatarId: string; from: Vec3; to: Vec3; hit: boolean }
 export interface Reveal { avatarId: string; powerId: AlienPowerId; rarity: AlienRarity; startedAt: number; endsAt: number }
 export interface NearbyBox { id: string; kind: BoxType; x: number; z: number; personal: boolean }
 
@@ -20,7 +20,6 @@ export const RARITY_COLORS: Record<AlienRarity, string> = {
 };
 export const rarityLabel = (rarity: AlienRarity) => rarity[0] + rarity.slice(1).toLowerCase();
 
-const TRACER_MS = 90;
 const TOKEN_KEY = "last16:reconnect";
 const PULSE_MS = 700;
 
@@ -28,7 +27,16 @@ const PULSE_MS = 700;
 export class Game {
   readonly telegraphs = new Map<string, Telegraph>();
   readonly pulses = new Map<string, Pulse>();
-  readonly tracers = new Map<number, Tracer>();
+  /** Shots reported since the last frame. The scene draws and clears them. */
+  readonly shots: Shot[] = [];
+  /** Page time in seconds of the last shot and last wound, by avatar. For animation only. */
+  readonly firedAt = new Map<string, number>();
+  readonly hurtAt = new Map<string, number>();
+  /** Bodies on screen, so that shots can leave the right barrel. */
+  readonly bodies = new Map<string, { fire(): { x: number; y: number; z: number } }>();
+  /** Camera kick from recoil, in radians. Settles by itself. */
+  kick = 0;
+  aimHeld = false;
   /** Keyed by avatar. */
   readonly reveals = new Map<string, Reveal>();
   yaw = 0;
@@ -36,10 +44,9 @@ export class Game {
   pitch = 0.12;
   /** What the player is holding right now, from keyboard, mouse or touch. */
   readonly keys = new Set<string>();
-  readonly touch = { x: 0, y: 0, sprint: false, crouch: false };
+  readonly touch = { x: 0, y: 0, sprint: false, crouch: false, jump: false, aim: false };
   trigger = { held: false, tapped: false };
   hitAt = -Infinity;
-  private tracerId = 0;
   notice = "";
   private noticeUntil = 0;
   private clockOffset = 0;
@@ -84,9 +91,12 @@ export class Game {
     on("alien:core:surgeFeed", (g, m) => g.say(`A ${rarityLabel(m.rarity)} core has awakened somewhere in the city`));
     on("alien:energy:updated", (g, m) => m.source !== "FIRST_CORE" && g.say(`+${m.delta} evolution energy`));
     on("combat:shot", (g, m) => {
-      const id = ++g.tracerId, mine = m.avatarId === g.avatarId;
-      g.tracers.set(id, { id, from: m.from, to: m.to, bornAt: performance.now() });
-      setTimeout(() => g.tracers.delete(id), TRACER_MS);
+      const mine = m.avatarId === g.avatarId, now = performance.now() / 1000;
+      if (g.shots.length < 64) g.shots.push(m); // a hidden tab draws no frames and must not pile these up
+      g.firedAt.set(m.avatarId, now);
+      if (mine) g.kick = Math.min(0.05, g.kick + 0.011);
+      if (m.hit) for (const [id, a] of g.room.state.avatars.entries())
+        if (id !== m.avatarId && Math.hypot(a.x - m.to.x, a.z - m.to.z) < 0.9) g.hurtAt.set(id, now);
       playShot(g.volumeAt(m.from));
       if (mine && m.hit) {
         g.hitAt = performance.now();
@@ -110,6 +120,7 @@ export class Game {
 
   serverNow() { return Date.now() + this.clockOffset; }
   get me() { return this.room.state.avatars?.get(this.avatarId); }
+  get aiming() { return (this.aimHeld || this.touch.aim) && !!this.me?.alive; }
   get player() { return this.room.state.players?.get(this.room.sessionId); }
 
   look(right: number, down: number) {
@@ -127,8 +138,8 @@ export class Game {
 
   releaseAll() {
     this.keys.clear();
-    this.trigger.held = false;
-    Object.assign(this.touch, { x: 0, y: 0, sprint: false, crouch: false });
+    this.trigger.held = this.aimHeld = false;
+    Object.assign(this.touch, { x: 0, y: 0, sprint: false, crouch: false, jump: false, aim: false });
   }
 
   /** `direction` is the way the player is moving, used by dashes. */

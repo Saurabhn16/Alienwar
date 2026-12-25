@@ -11,6 +11,8 @@ export class Actor {
   /** End times of charges being regained, one entry per spent charge. */
   recharges: number[] = [];
   dash?: { dx: number; dz: number; speed: number; remainingMs: number };
+  /** Upward speed while jumping. */
+  rise = 0;
   spreadScale = 1;
   spreadUntil = 0;
   nextShotAt = 0;

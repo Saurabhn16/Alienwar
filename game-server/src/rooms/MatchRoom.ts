@@ -31,7 +31,8 @@ const idle = (yaw = 0): PlayerInput => ({ mx: 0, mz: 0, sprint: false, crouch: f
 function parseInput(raw: any): PlayerInput | null {
   if (!raw || !Number.isFinite(raw.mx) || !Number.isFinite(raw.mz) || !Number.isFinite(raw.yaw)) return null;
   const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-  const input = { ...idle(raw.yaw % (Math.PI * 2)), mx: clamp(raw.mx), mz: clamp(raw.mz), sprint: raw.sprint === true, crouch: raw.crouch === true };
+  const input = { ...idle(raw.yaw % (Math.PI * 2)), mx: clamp(raw.mx), mz: clamp(raw.mz), sprint: raw.sprint === true, crouch: raw.crouch === true, jump: raw.jump === true };
+  if (Number.isFinite(raw.pitch)) input.pitch = Math.max(-1.5, Math.min(1.5, raw.pitch));
   if (raw.fire === true) {
     const { x, y, z } = raw.aim ?? {}, length = Math.hypot(x, y, z);
     if (!Number.isFinite(length) || length < 1e-6) return null;
@@ -163,6 +164,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   }
 
   private stopEverything(actor: Actor) {
+    if (!actor.alive) actor.avatar.y = actor.rise = 0; // bodies rest on the ground
     this.abilities.stop(actor);
     this.cores.cancel(actor);
   }
@@ -206,6 +208,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       moveBy(pos, 0, 0);
       actor.avatar.x = pos.x;
       actor.avatar.z = pos.z;
+      actor.avatar.y = actor.rise = 0;
     };
 
     /** Swaps to the given alien, or removes the core if none is given. */

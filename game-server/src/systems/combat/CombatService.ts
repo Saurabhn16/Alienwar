@@ -81,6 +81,7 @@ export class CombatService {
     const now = this.world.now();
     for (const actor of this.world.actors()) {
       const { own } = actor;
+      actor.avatar.reloading = actor.alive && own.reloadEndsAt > now;
       if (!actor.alive) continue;
       if (own.reloadEndsAt > 0 && now >= own.reloadEndsAt) {
         own.reloadEndsAt = 0;

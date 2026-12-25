@@ -1,6 +1,6 @@
 export interface Vec3 { x: number; y: number; z: number }
 export interface Obstacle { x: number; z: number; w: number; d: number; h: number }
-export interface MoveInput { mx: number; mz: number; sprint: boolean; crouch?: boolean; yaw: number }
+export interface MoveInput { mx: number; mz: number; sprint: boolean; crouch?: boolean; jump?: boolean; yaw: number; /** Radians, positive looks down. */ pitch?: number }
 
 export const ARENA_HALF = 60;
 export const PLAYER_RADIUS = 0.4;
@@ -12,6 +12,9 @@ export const INTERACT_RANGE = 2;
 export const WALK_SPEED = 4.5;
 export const SPRINT_SPEED = 6.5;
 export const CROUCH_SPEED = 2.5;
+/** A jump rises about 0.9 m and lasts about 0.7 s. It does not carry players over cover. */
+export const JUMP_SPEED = 5;
+export const GRAVITY = 14;
 
 /** Boxes centred on x/z and standing on the ground. Those under eye height do not block line of sight. */
 export const OBSTACLES: readonly Obstacle[] = [
@@ -32,6 +35,9 @@ export const OBSTACLES: readonly Obstacle[] = [
   { x: 25, z: -8, w: 1, d: 4, h: 1 }, { x: -26, z: 12, w: 4, d: 1, h: 1 }, { x: 14, z: 27, w: 4, d: 1, h: 1 },
   { x: -10, z: -26, w: 4, d: 1, h: 1 }, { x: 50, z: 2, w: 1, d: 5, h: 1 }, { x: 0, z: 52, w: 6, d: 1, h: 1 },
   { x: -52, z: 0, w: 1, d: 5, h: 1 }, { x: 8, z: -51, w: 6, d: 1, h: 1 },
+  // Abandoned vehicles: low enough to see and shoot over while standing.
+  ...([[-5, -19, 0], [24, -26, 1], [35, 16, 1], [-19, 25, 0], [-37, 7, 0], [-14, -46, 0], [6, 44, 0], [-36, -14, 1], [12, 34, 0], [32, -14, 0]] as const)
+    .map(([x, z, turned]) => ({ x, z, w: turned ? 2 : 4.6, d: turned ? 4.6 : 2, h: 1.4 })),
 ];
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -108,8 +114,8 @@ export function rayWorld(from: Vec3, dir: Vec3, max: number): number {
   return best;
 }
 
-/** Hit on an upright cylinder standing on the ground. */
-export function rayBody(from: Vec3, dir: Vec3, body: { x: number; z: number }, height: number): number | null {
+/** Hit on an upright cylinder; `y` is how far its feet are off the ground. */
+export function rayBody(from: Vec3, dir: Vec3, body: { x: number; y?: number; z: number }, height: number): number | null {
   const radius = PLAYER_RADIUS + 0.05;
   const fx = from.x - body.x, fz = from.z - body.z;
   const a = dir.x * dir.x + dir.z * dir.z, b = fx * dir.x + fz * dir.z, c = fx * fx + fz * fz - radius * radius;
@@ -117,7 +123,7 @@ export function rayBody(from: Vec3, dir: Vec3, body: { x: number; z: number }, h
   if (a < 1e-9 || disc < 0) return null;
   const t = Math.max(0, (-b - Math.sqrt(disc)) / a);
   if ((-b + Math.sqrt(disc)) / a < 0) return null;
-  const y = from.y + dir.y * t;
+  const y = from.y + dir.y * t - (body.y ?? 0);
   return y >= 0 && y <= height ? t : null;
 }
 

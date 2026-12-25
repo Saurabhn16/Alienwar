@@ -1,6 +1,15 @@
 # Alienwar
 
-THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Milestones 1 to 3: open a core to awaken Feedback, Ghostfreak, XLR8 or Diamondhead.
+THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Milestones 1 to 3: open a core to awaken one of four aliens.
+
+| On screen | ID in the code | Power |
+|---|---|---|
+| Arcmantle | `FEEDBACK` | pulse |
+| Hollowmere | `GHOSTFREAK` | cloak |
+| Skirr | `XLR8` | dash |
+| Basaltor | `DIAMONDHEAD` | wall |
+
+Controls: WASD move, Shift sprint, Space jump, C crouch, left click fire, right click aim, R reload, Q alien power, E open.
 
     npm install
     npm run dev        # server on :2567, game on http://localhost:5173
@@ -19,6 +28,7 @@ Open the game in two tabs to play against yourself. `npm run dev` turns on debug
 - `game-server/src/systems/combat/`: blaster, health, shields and walls.
 - `game-server/logs/alien-rolls.jsonl`: every core roll, for fairness checks.
 - `game-server/src/rooms/MatchRoom.ts`: networking, movement, reconnects.
-- `client/src/`: display and input only.
+- `client/src/`: display and input only. `character/` is bodies and animation, `world/` is the city, `fx.ts` is particles.
+- `client/public/assets/`: models and textures; licences are in `CREDITS.txt` there and must ship with the game. `tools/assets/` built them.
 - `shared/src/`: message types, map and movement.
 - `docs/ALIEN_POWER_SPEC.md`: full design and build order.

@@ -1,5 +1,5 @@
 import { ALIEN_IDS, ALIENS, ARENA_HALF, OBSTACLES, type AlienPowerId } from "@last16/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { TouchControls, useTouch } from "./TouchControls";
 import { RARITY_COLORS, rarityLabel, REVEAL_NAME_AFTER_MS, type Game, type Reveal } from "./game";
 
@@ -24,14 +24,20 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
   const box = game.nearbyBox();
   const opening = me.channelEndsAt > now;
 
+  const hurt = Math.max(0, 1 - (performance.now() / 1000 - (game.hurtAt.get(game.avatarId) ?? -9)) / 0.6);
+
   return (
     <div className={touch ? "hud on-touch" : "hud"}>
+      {hurt > 0 && <div className="wound" style={{ opacity: hurt }} />}
       {touch && <TouchControls game={game} />}
-      <div className="top"><b>{alive}</b> players remaining · {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}</div>
+      <div className="top">
+        <div><b>{alive}</b><span>{alive === 1 ? "player" : "players"} left</span></div>
+        <div><b>{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}</b><span>match time</span></div>
+      </div>
       <Minimap game={game} jammed={me.jammedUntil > now} />
-      {me.alive && !reveal && <div className={`crosshair ${performance.now() - game.hitAt < 120 ? "hit" : ""}`} />}
+      {me.alive && !reveal && <div className={`crosshair ${game.aiming ? "aim" : ""} ${performance.now() - game.hitAt < 120 ? "hit" : ""}`}><i /><i /><i /><i /></div>}
       {game.currentNotice() && <div className="notice" role="status">{game.currentNotice()}</div>}
-      {!me.alive && <div className="dead">ELIMINATED<br /><button onClick={onPlayAgain}>Play again</button></div>}
+      {!me.alive && <div className="dead">Eliminated<button onClick={onPlayAgain}>Play again</button></div>}
       {reveal && <RevealCard reveal={reveal} />}
 
       {opening && <div className="prompt"><div className="bar"><i style={{ width: `${100 - (me.channelEndsAt - now) / 10}%` }} /></div>Opening… hold still</div>}
@@ -41,44 +47,80 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
       {!box && !core && own.personalBoxId && !reveal && <div className="prompt">Your personal core has landed. Follow the pale beam.</div>}
 
       <div className="vitals">
-        <Meter label="Shield" value={own.shield} max={50} color="#5fb4ff" />
-        <Meter label="Health" value={own.health} max={100} color="#6fe08f" />
+        <Meter label="Shield" value={own.shield} max={50} color="#8fb6cf" parts={5} />
+        <Meter label="Health" value={own.health} max={100} color={own.health <= 30 ? "#e2573f" : "#e6e2d6"} parts={10} />
       </div>
       {me.slowedUntil > now && <div className="slowed">Slowed</div>}
       <div className="loadout">
-        <div className="ammo">{own.reloadEndsAt > 0 ? "Reloading" : <><b>{own.ammo}</b> / 24</>}</div>
         <Ability game={game} revealing={!!reveal} />
+        <div className="ammo">
+          <div><b className={own.ammo <= 5 && !me.reloading ? "low" : ""}>{own.ammo}</b><span>/ 24</span></div>
+          <div className="bar"><i style={{ width: `${own.reloadEndsAt > 0 ? 100 - Math.max(0, own.reloadEndsAt - now) / 18 : (100 * own.ammo) / 24}%` }} /></div>
+          <span>{own.reloadEndsAt > 0 ? "Reloading" : "Carbine"}</span>
+        </div>
       </div>
-      <div className="help">WASD move · Shift sprint · C crouch · click fire · R reload · Q alien power · E open · Esc frees the mouse</div>
+      <div className="help">WASD move · Shift sprint · Space jump · C crouch · click fire · right click aim · R reload · Q alien power · E open · Esc frees the mouse</div>
       {game.debug && <Debug game={game} />}
     </div>
   );
 }
 
-function Meter({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+function Meter({ label, value, max, color, parts }: { label: string; value: number; max: number; color: string; parts: number }) {
   return (
-    <div className="meter">
-      <span>{label}</span>
-      <div className="bar"><i style={{ width: `${(100 * value) / max}%`, background: color }} /></div>
+    <div className="meter" role="meter" aria-label={label} aria-valuenow={Math.ceil(value)} aria-valuemax={max}>
       <b>{Math.ceil(value)}</b>
+      <div className="cells">{Array.from({ length: parts }, (_, i) => (
+        <i key={i}><u style={{ width: `${100 * Math.max(0, Math.min(1, (value / max) * parts - i))}%`, background: color }} /></i>
+      ))}</div>
+      <span>{label}</span>
     </div>
   );
 }
 
+/** One emblem per creature, drawn from its silhouette. */
+const EMBLEMS: Record<AlienPowerId, string> = {
+  FEEDBACK: "M12 21c-5 0-8-2-8-5s3-5 8-5 8 2 8 5-3 5-8 5ZM12 9V2M7.5 9.5 5 3.5M16.5 9.5 19 3.5M4 12 1 7.5M20 12l3-4.5M8.5 16h.01M15.5 16h.01",
+  GHOSTFREAK: "M1.5 8C6 3 18 3 22.5 8c-3 .5-5 1-6 2.5L15 18l-3 4-3-4-1.5-7.5C6.5 9 4.5 8.5 1.5 8ZM10 12v.01M14 12v.01M10.5 15v.01M13.5 15v.01",
+  XLR8: "M22 12.5 14 17l-6-1.5L6 11l5-3 5 1.5ZM8 9.5 1.5 3.5M10.5 8 5.5 1.5M7 15.5 2.5 21M15 12h.01",
+  DIAMONDHEAD: "M12 2.5 16.5 5v5L12 12.5 7.5 10V5ZM6.5 12 11 14.5v5L6.5 22 2 19.5v-5ZM17.5 12l4.5 2.5v5L17.5 22 13 19.5v-5Z",
+};
+export function Emblem({ power }: { power?: AlienPowerId }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={power ? EMBLEMS[power] : "M12 3l7.5 4.5v9L12 21l-7.5-4.5v-9Z"} strokeDasharray={power ? undefined : "2.5 3"} />
+    </svg>
+  );
+}
+
+/** Share of the recharge still to go. The server sends only the end time, so the start is remembered here. */
+function useRecharge(endsAt: number, now: number) {
+  const start = useRef({ endsAt: 0, from: 0 });
+  if (endsAt > now && start.current.endsAt !== endsAt) start.current = { endsAt, from: now };
+  return endsAt > now ? (endsAt - now) / Math.max(1, endsAt - start.current.from) : 0;
+}
+
 function Ability({ game, revealing }: { game: Game; revealing: boolean }) {
   const me = game.me!, core = game.player!.core, now = game.serverNow();
-  if (!core || revealing) return <div className="ability"><kbd>Q</kbd><div><strong>No alien yet</strong><span>Find a core to awaken one</span></div></div>;
-  const alien = ALIENS[core.powerId as AlienPowerId];
+  const left = useRecharge(core?.cooldownEndsAt ?? 0, now);
+  if (!core || revealing) return (
+    <div className="ability empty"><div className="emblem"><Emblem /></div><div className="about"><strong>Human</strong><span>Find a core to awaken an alien</span></div></div>
+  );
+  const id = core.powerId as AlienPowerId, alien = ALIENS[id], color = RARITY_COLORS[alien.rarity];
   const wait = Math.ceil(Math.max(0, core.cooldownEndsAt - now) / 1000);
-  const status = !me.alive ? "Offline" : me.windupEndsAt > now ? "Charging" : core.charges > 0 ? "Ready" : `${wait}s`;
+  const casting = me.windupEndsAt > now, active = me.opacity < 100, ready = me.alive && core.charges > 0;
+  const status = !me.alive ? "Offline" : active ? "Active" : casting ? "Charging" : ready ? "Ready" : `${wait}s`;
   return (
-    <div className="ability" style={status === "Ready" ? { borderColor: RARITY_COLORS[alien.rarity] } : undefined}>
-      <kbd>Q</kbd>
-      <div>
-        <strong>{alien.name}</strong>
-        <span><span style={{ color: RARITY_COLORS[alien.rarity] }}>{rarityLabel(alien.rarity)}</span> · Level {core.level} · {core.evolutionEnergy} energy</span>
+    <div className={`ability ${ready ? "ready" : ""} ${casting || active ? "live" : ""}`} style={{ "--rarity": color } as CSSProperties}>
+      <div className="emblem">
+        <Emblem power={id} />
+        <svg className="dial" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" pathLength="100" strokeDasharray={`${100 - left * 100} 100`} /></svg>
       </div>
-      <em>{status}{core.charges > 1 && ` ×${core.charges}`}</em>
+      <div className="about">
+        <strong>{alien.name}</strong>
+        <span className="rarity">{rarityLabel(alien.rarity)}</span>
+        <span className="level" aria-label={`Evolution level ${core.level} of 3`}>{[1, 2, 3].map((l) => <i key={l} className={core.level >= l ? "on" : ""} />)}Level {core.level} · {core.evolutionEnergy} energy</span>
+      </div>
+      <div className="use"><kbd>Q</kbd><em>{status}{core.charges > 1 && ` ×${core.charges}`}</em></div>
     </div>
   );
 }
@@ -87,8 +129,8 @@ function RevealCard({ reveal }: { reveal: Reveal }) {
   const alien = ALIENS[reveal.powerId], color = RARITY_COLORS[reveal.rarity];
   const named = performance.now() - reveal.startedAt >= REVEAL_NAME_AFTER_MS;
   return (
-    <div className="reveal" role="status" style={{ color }}>
-      <div>{rarityLabel(reveal.rarity)} core</div>
+    <div className={`reveal ${named ? "named" : ""}`} role="status" style={{ "--rarity": color } as CSSProperties}>
+      <span>{rarityLabel(reveal.rarity)} core</span>
       {named && <><strong>{alien.name}</strong><p>{alien.summary}</p></>}
     </div>
   );
@@ -127,15 +169,15 @@ function Minimap({ game, jammed }: { game: Game; jammed: boolean }) {
   const boxes = game.boxes().filter((b) => b.kind !== "DORMANT" || b.personal || Math.hypot(b.x - me.x, b.z - me.z) <= DORMANT_MARKER_RANGE);
   return (
     <svg className="map" viewBox={`${-ARENA_HALF} ${-ARENA_HALF} ${size} ${size}`} aria-label="Minimap">
-      {OBSTACLES.map((o, i) => <rect key={i} x={o.x - o.w / 2} y={o.z - o.d / 2} width={o.w} height={o.d} fill="#56658a" />)}
+      {OBSTACLES.map((o, i) => <rect key={i} x={o.x - o.w / 2} y={o.z - o.d / 2} width={o.w} height={o.d} fill={o.h > 2 ? "#6d726e" : "#4a4e4b"} />)}
       {boxes.map((b) => (
         <rect key={b.id} x={-1.8} y={-1.8} width={3.6} height={3.6} transform={`translate(${b.x} ${b.z}) rotate(45)`}
           fill={b.kind === "UNSTABLE" ? "#ff9a3c" : b.kind === "SIGNAL" ? "#ffe45c" : "#a9d8ff"} stroke={b.personal ? "#fff" : "none"} />
       ))}
       {[...game.room.state.avatars.entries()].filter(([id, a]) => a.alive && (id === game.avatarId || a.opacity === 100)).map(([id, a]) =>
         id === game.avatarId
-          ? <path key={id} d="M0,-4 L2.8,3.2 L-2.8,3.2 Z" fill="#7dffb0" transform={`translate(${a.x} ${a.z}) rotate(${(-game.yaw * 180) / Math.PI})`} />
-          : <circle key={id} cx={a.x} cy={a.z} r={2} fill="#ff7b7b" />,
+          ? <path key={id} d="M0,-4 L2.8,3.2 L-2.8,3.2 Z" fill="#f1ede0" transform={`translate(${a.x} ${a.z}) rotate(${(-game.yaw * 180) / Math.PI})`} />
+          : <circle key={id} cx={a.x} cy={a.z} r={2} fill="#e2573f" />,
       )}
     </svg>
   );

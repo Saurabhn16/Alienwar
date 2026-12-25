@@ -1,296 +1,321 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
-  ARENA_HALF, BODY_HEIGHT, CROUCH_BODY_HEIGHT, CROUCH_EYE_HEIGHT, EYE_HEIGHT, OBSTACLES, rayBody, rayWall, rayWorld, type AlienPowerId, type Vec3,
+  ARENA_HALF, BODY_HEIGHT, CROUCH_BODY_HEIGHT, CROUCH_EYE_HEIGHT, EYE_HEIGHT, rayBody, rayWall, rayWorld, type Vec3,
 } from "@last16/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { RARITY_COLORS, type Game, type NearbyBox, type Pulse, type Reveal, type Telegraph, type Tracer } from "./game";
-import { playStep } from "./sound";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { assets } from "./assets";
+import { Avatar } from "./character/Avatar";
+import { warmupMeshes } from "./character/materials";
+import { SPECIES } from "./character/species";
+import { Effects } from "./fx";
+import { RARITY_COLORS, type Game, type NearbyBox, type Pulse, type Reveal, type Telegraph } from "./game";
+import { City } from "./world/City";
+import { random } from "./world/builder";
 
-const ELECTRIC = "#5fd4ff";
-const ALIEN_COLORS: Record<AlienPowerId, string> = {
-  FEEDBACK: ELECTRIC, GHOSTFREAK: "#c9b8ff", XLR8: "#3d8bff", DIAMONDHEAD: "#4fe3c1",
-};
 const BOX_COLORS = { DORMANT: "#a9d8ff", UNSTABLE: "#ff9a3c", SIGNAL: "#ffe45c" } as const;
-const TRACER_UP = new THREE.Vector3(0, 1, 0);
+const PULSE_COLOR = SPECIES.FEEDBACK.glow, WALL_COLOR = SPECIES.DIAMONDHEAD.glow;
 /** Phones get lighter graphics to stay smooth. */
 const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
-const damp = THREE.MathUtils.damp;
+const HAZE = "#8b8f8c";
+const SUN = new THREE.Vector3(38, 46, 26);
+const { damp, clamp, smoothstep } = THREE.MathUtils;
 
 export function Scene({ game }: { game: Game }) {
   return (
-    <Canvas shadows dpr={[1, SMALL_DEVICE ? 1.5 : 2]} camera={{ fov: 65, position: [0, 6, 12] }}>
-      <color attach="background" args={["#141b2d"]} />
-      <fog attach="fog" args={["#141b2d", 45, 130]} />
-      <hemisphereLight args={["#d5e2ff", "#5b6478", 2.6]} />
-      <directionalLight position={[36, 60, 24]} intensity={2.6} color="#fff1dc" castShadow
-        shadow-mapSize={SMALL_DEVICE ? [1024, 1024] : [2048, 2048]} shadow-camera-left={-70} shadow-camera-right={70}
-        shadow-camera-top={70} shadow-camera-bottom={-70} shadow-camera-far={140} />
-      <Arena />
+    <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={1} camera={{ fov: 62, near: 0.08, far: 320, position: [0, 6, 12] }}
+      gl={{ antialias: SMALL_DEVICE, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.92 }}>
+      <Atmosphere game={game} />
+      <City />
       <Entities game={game} />
       <Controls game={game} />
+      <Warmup />
+      <Picture />
     </Canvas>
   );
 }
 
-function Arena() {
-  const size = ARENA_HALF * 2;
+/** Low sun through dust. Only the area around the player is given shadows, so they stay sharp. */
+function Atmosphere({ game }: { game: Game }) {
+  const scene = useThree((s) => s.scene);
+  const sun = useRef<THREE.DirectionalLight>(null!);
+  useEffect(() => {
+    const { sky } = assets();
+    scene.background = scene.environment = sky;
+    scene.backgroundBlurriness = 0.12;
+    scene.backgroundIntensity = 0.75;
+    scene.environmentIntensity = 0.62;
+    scene.fog = new THREE.FogExp2(HAZE, 0.0105);
+    return () => { scene.background = scene.environment = scene.fog = null; };
+  }, [scene]);
+  const reach = SMALL_DEVICE ? 26 : 38, size = SMALL_DEVICE ? 1024 : 2048;
+  useFrame(() => {
+    const me = game.me, l = sun.current;
+    if (!me) return;
+    // Moves in whole shadow pixels, which keeps edges from crawling.
+    const grid = (reach * 2) / size * 8, x = Math.round(me.x / grid) * grid, z = Math.round(me.z / grid) * grid;
+    l.target.position.set(x, 0, z);
+    l.position.set(x + SUN.x, SUN.y, z + SUN.z);
+    l.target.updateMatrixWorld();
+  });
   return (
     <>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color="#39445c" roughness={0.95} />
-      </mesh>
-      <gridHelper args={[size, size / 2, "#56698f", "#445272"]} position-y={0.01} />
-      {OBSTACLES.map((o, i) => (
-        <mesh key={i} position={[o.x, o.h / 2, o.z]} castShadow receiveShadow>
-          <boxGeometry args={[o.w, o.h, o.d]} />
-          <meshStandardMaterial color={o.h > 1.5 ? "#5a6784" : "#9a7650"} roughness={0.85} />
-        </mesh>
-      ))}
+      <directionalLight ref={sun} intensity={3.1} color="#ffdcb0" castShadow shadow-mapSize={[size, size]} shadow-bias={-0.0004} shadow-normalBias={0.035} shadow-radius={2.5}
+        shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} shadow-camera-near={1} shadow-camera-far={130} />
+      <hemisphereLight args={["#b9c6d2", "#5a5348", 0.45]} />
     </>
   );
+}
+
+/**
+ * Draws every body once, too small to see, while the player is joining, so that the first transformation of a
+ * match does not stutter. It goes through the real render because shaders depend on the lights and the target.
+ */
+function Warmup() {
+  const { scene } = useThree();
+  const frames = useRef(0);
+  const bodies = useMemo(() => { const g = warmupMeshes(); g.scale.setScalar(1e-4); return g; }, []);
+  useEffect(() => {
+    frames.current = 0;
+    scene.add(bodies);
+    return () => {
+      scene.remove(bodies);
+      // Kept until now: disposing of a material throws away its compiled shader.
+      for (const o of bodies.children) ((o as THREE.Mesh).material as THREE.Material).dispose();
+    };
+  }, [scene, bodies]);
+  useFrame(() => { if (++frames.current === 4) scene.remove(bodies); });
+  return null;
+}
+
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+  vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  // Cool shadows, warm highlights, slightly drained colour, soft vignette and a little grain.
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float uTime;varying vec2 vUv;
+    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
+    c=mix(vec3(l),c,.88);c+=mix(vec3(-.006,.004,.012),vec3(.014,.005,-.012),smoothstep(.1,.75,l));c=mix(c,c*c*(3.-2.*c),.28);
+    vec2 d=vUv-.5;c*=1.-dot(d,d)*.62;
+    c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453)-.5)*.016;gl_FragColor=vec4(c,1.);}`,
+};
+
+/** Draws the final image, and lowers the resolution when the graphics card cannot keep up. */
+function Picture() {
+  const { gl, scene, camera, size } = useThree();
+  const scale = useRef(Math.min(devicePixelRatio, SMALL_DEVICE ? 1.25 : 1.5));
+  const timing = useRef({ frames: 0, time: 0, calm: 0 });
+  const composer = useMemo(() => {
+    if (SMALL_DEVICE) return undefined;
+    const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    const grade = new ShaderPass(GRADE);
+    // Only things brighter than white bloom, so daylight surfaces stay crisp.
+    c.addPass(new RenderPass(scene, camera));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 1.6));
+    c.addPass(new OutputPass());
+    c.addPass(grade);
+    return { c, grade };
+  }, [gl, scene, camera]);
+  useEffect(() => () => { composer?.c.passes.forEach((p) => p.dispose()); composer?.c.dispose(); }, [composer]);
+  const apply = () => {
+    gl.setPixelRatio(scale.current);
+    gl.setSize(size.width, size.height, false);
+    composer?.c.setPixelRatio(scale.current);
+    composer?.c.setSize(size.width, size.height);
+  };
+  useEffect(apply, [composer, gl, size]);
+  useFrame((state, dt) => {
+    const t = timing.current;
+    if (dt < 0.25) { t.frames++; t.time += dt; }
+    if (t.time > 1.5) {
+      const fps = t.frames / t.time, most = Math.min(devicePixelRatio, SMALL_DEVICE ? 1.25 : 1.5);
+      t.calm = fps > 58 ? t.calm + 1 : 0;
+      if (fps < 45 && scale.current > 0.6) { scale.current = Math.max(0.6, scale.current * 0.86); apply(); }
+      else if (t.calm > 6 && fps > 75 && scale.current < most) { scale.current = Math.min(most, scale.current * 1.1); t.calm = 0; apply(); }
+      t.frames = t.time = 0;
+    }
+    if (composer) { composer.grade.uniforms.uTime.value = state.clock.elapsedTime % 10; composer.c.render(dt); }
+    else gl.render(scene, camera);
+  }, 1);
+  return null;
 }
 
 /** Re-renders only when something appears or disappears; motion is applied per frame. */
 function Entities({ game }: { game: Game }) {
   const [, refresh] = useState("");
   const { state } = game.room;
+  const fx = useMemo(() => new Effects(), []);
+  useEffect(() => () => fx.dispose(), [fx]);
   const boxes = game.boxes();
-  useFrame(() =>
+  useFrame(({ camera }, dt) => {
+    for (const s of game.shots.splice(0)) {
+      const from = game.bodies.get(s.avatarId)?.fire();
+      fx.tracer(from ? new THREE.Vector3(from.x, from.y, from.z) : new THREE.Vector3(s.from.x, s.from.y, s.from.z), s.to);
+      fx.impact(s.to, s.from, s.hit);
+    }
+    fx.update(Math.min(dt, 0.1), camera);
     refresh([
       ...(state.avatars?.keys() ?? []), "|", ...game.boxes().map((b) => b.id), "|", ...(state.barriers?.keys() ?? []), "|",
-      ...game.telegraphs.keys(), "|", ...game.pulses.keys(), "|", ...game.tracers.keys(), "|", ...game.reveals.keys(),
-    ].join()),
-  );
+      ...game.telegraphs.keys(), "|", ...game.pulses.keys(), "|", ...game.reveals.keys(),
+    ].join());
+  });
   return (
     <>
-      {[...(state.avatars?.keys() ?? [])].map((id) => <Avatar key={id} id={id} game={game} />)}
-      {boxes.map((b) => <CoreBox key={b.id} box={b} />)}
-      {[...(state.barriers?.keys() ?? [])].map((id) => <Barrier key={id} id={id} game={game} />)}
+      <primitive object={fx.group} />
+      <RevealLight game={game} />
+      {[...(state.avatars?.keys() ?? [])].map((id) => <Avatar key={id} id={id} game={game} fx={fx} />)}
+      {boxes.map((b) => <CoreBox key={b.id} box={b} fx={fx} />)}
+      {[...(state.barriers?.keys() ?? [])].map((id) => <Barrier key={id} id={id} game={game} fx={fx} />)}
       {[...game.telegraphs.values()].filter((t) => t.radius > 0).map((t) => <TelegraphRing key={t.castId} t={t} game={game} />)}
-      {[...game.pulses.values()].map((p) => <PulseWave key={p.castId} p={p} />)}
-      {[...game.tracers.values()].map((t) => <TracerLine key={t.id} t={t} />)}
-      {[...game.reveals.values()].map((r) => <RevealBeam key={r.avatarId} r={r} game={game} />)}
+      {[...game.pulses.values()].map((p) => <PulseWave key={p.castId} p={p} fx={fx} />)}
+      {[...game.reveals.values()].map((r) => <RevealGlow key={r.avatarId} r={r} game={game} />)}
     </>
   );
 }
 
-function Avatar({ id, game }: { id: string; game: Game }) {
-  const root = useRef<THREE.Group>(null!);
-  const body = useRef<THREE.Group>(null!);
-  const core = useRef<THREE.Mesh>(null!);
-  const sparks = useRef<THREE.Group>(null!);
-  const placed = useRef(false);
-  const stride = useRef(0);
-  const [power, setPower] = useState<AlienPowerId>();
-  const mine = id === game.avatarId;
-  const color = power ? ALIEN_COLORS[power] : "#ffffff";
+const CASE = new THREE.MeshStandardMaterial({ color: "#23272b", metalness: 0.75, roughness: 0.42 });
+const RIB = new THREE.MeshStandardMaterial({ color: "#4b4f50", metalness: 0.8, roughness: 0.35 });
 
-  useFrame(({ clock }, dt) => {
-    const a = game.room.state.avatars.get(id);
-    if (!a) return;
-    setPower(game.shownPower(id));
-    const g = root.current, now = game.serverNow(), t = clock.elapsedTime;
-    if (!placed.current || Math.hypot(a.x - g.position.x, a.z - g.position.z) > 4) {
-      g.position.set(a.x, 0, a.z);
-      placed.current = true;
-    }
-    const x = damp(g.position.x, a.x, 18, dt), z = damp(g.position.z, a.z, 18, dt);
-    stride.current += Math.hypot(x - g.position.x, z - g.position.z);
-    g.position.x = x;
-    g.position.z = z;
-    if (stride.current > 2.1) {
-      stride.current = 0;
-      const me = game.me, away = me && !mine ? Math.hypot(me.x - x, me.z - z) : 12;
-      if (a.alive) playStep((a.noise / 100) * Math.max(0, 1 - away / 22));
-    }
-    const yaw = mine ? game.yaw : a.yaw;
-    g.rotation.y += Math.atan2(Math.sin(yaw - g.rotation.y), Math.cos(yaw - g.rotation.y)) * Math.min(1, dt * 15);
-    g.rotation.x = damp(g.rotation.x, a.alive ? 0 : -Math.PI / 2, 10, dt);
-    body.current.scale.y = damp(body.current.scale.y, a.crouching ? CROUCH_BODY_HEIGHT / BODY_HEIGHT : 1, 14, dt);
-
-    const charging = a.windupEndsAt > now;
-    core.current.visible = power !== undefined && a.alive;
-    (core.current.material as THREE.MeshStandardMaterial).emissiveIntensity = charging ? 5 + Math.sin(t * 50) * 2 : 1.4 + a.level * 0.6 + Math.sin(t * 3) * 0.3;
-    core.current.scale.setScalar(charging ? 1.5 : 1);
-    sparks.current.visible = a.alive && a.jammedUntil > now;
-    sparks.current.rotation.set(t * 9, t * 13, 0);
-
-    // The shimmer keeps a cloaked player faintly noticeable.
-    const cloaked = a.opacity < 100, opacity = cloaked ? a.opacity / 100 + Math.sin(t * 9) * 0.06 : 1;
-    body.current.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      const m = o.material as THREE.MeshStandardMaterial;
-      if (m.transparent !== cloaked) {
-        m.transparent = cloaked;
-        m.needsUpdate = true;
-      }
-      m.opacity = opacity;
-      o.castShadow = !cloaked;
-    });
-  });
-
-  return (
-    <group ref={root}>
-      <group ref={body}>
-        <mesh position-y={1.05} castShadow>
-          <capsuleGeometry args={[0.32, 0.6, 6, 14]} />
-          <meshStandardMaterial color={mine ? "#4d7f63" : "#8b5a5a"} roughness={0.7} />
-        </mesh>
-        <mesh position-y={1.72} castShadow>
-          <sphereGeometry args={[0.21, 18, 14]} />
-          <meshStandardMaterial color={power === "GHOSTFREAK" ? "#d9d5e8" : power === "DIAMONDHEAD" ? "#8ff0da" : "#d2a889"} />
-        </mesh>
-        {[-0.15, 0.15].map((x) => (
-          <mesh key={x} position={[x, 0.3, 0]} castShadow>
-            <capsuleGeometry args={[0.11, 0.4, 4, 8]} />
-            <meshStandardMaterial color="#29303f" />
-          </mesh>
-        ))}
-        <mesh position={[0.34, 1.2, -0.38]} castShadow>
-          <boxGeometry args={[0.09, 0.13, 0.62]} />
-          <meshStandardMaterial color="#1c2230" roughness={0.4} metalness={0.5} />
-        </mesh>
-        <mesh ref={core} position={[0, 1.22, -0.31]}>
-          <icosahedronGeometry args={[0.11, 1]} />
-          <meshStandardMaterial color={color} emissive={color} toneMapped={false} />
-        </mesh>
-        {power && <AlienParts power={power} color={color} />}
-      </group>
-      <group ref={sparks} position-y={1.1}>
-        <mesh>
-          <icosahedronGeometry args={[0.85, 1]} />
-          <meshBasicMaterial color={ELECTRIC} wireframe transparent opacity={0.55} />
-        </mesh>
-      </group>
-    </group>
-  );
-}
-
-/** Small additions that make each alien recognisable while keeping the human outline. */
-function AlienParts({ power, color }: { power: AlienPowerId; color: string }) {
-  const glow = (intensity: number) => <meshStandardMaterial color={color} emissive={color} emissiveIntensity={intensity} />;
-  switch (power) {
-    case "FEEDBACK":
-      return <>{[-1, 1].map((s) => (
-        <group key={s}>
-          <mesh position={[s * 0.13, 1.95, 0.05]} rotation={[0.5, 0, -s * 0.35]}><coneGeometry args={[0.035, 0.42, 6]} />{glow(1.2)}</mesh>
-          <mesh position={[s * 0.4, 0.95, 0]}><sphereGeometry args={[0.1, 10, 10]} />{glow(1.5)}</mesh>
-        </group>
-      ))}</>;
-    case "GHOSTFREAK":
-      return <>
-        <mesh position={[0, 1.74, -0.17]}><sphereGeometry args={[0.075, 12, 12]} />{glow(2.5)}</mesh>
-        <mesh position={[0, 0.72, 0]}><coneGeometry args={[0.52, 1.1, 9, 1, true]} /><meshStandardMaterial color="#77728f" side={THREE.DoubleSide} /></mesh>
-      </>;
-    case "XLR8":
-      return <>
-        <mesh position={[0, 1.76, 0.12]} rotation-x={1.9}><coneGeometry args={[0.2, 0.55, 10]} /><meshStandardMaterial color="#14223f" /></mesh>
-        <mesh position={[0, 1.74, -0.13]}><boxGeometry args={[0.3, 0.07, 0.16]} />{glow(2)}</mesh>
-        <mesh position={[0, 0.72, 0.5]} rotation-x={1.9}><coneGeometry args={[0.1, 0.8, 8]} />{glow(0.5)}</mesh>
-      </>;
-    case "DIAMONDHEAD":
-      return <>{[-1, 1].map((s) => (
-        <group key={s}>
-          <mesh position={[s * 0.34, 1.5, 0.08]} rotation={[0.3, 0, -s * 0.6]} castShadow><coneGeometry args={[0.12, 0.6, 4]} />{glow(0.5)}</mesh>
-          <mesh position={[s * 0.38, 0.95, 0]} castShadow><octahedronGeometry args={[0.15]} />{glow(0.5)}</mesh>
-        </group>
-      ))}
-        <mesh position={[0, 1.98, 0.02]}><coneGeometry args={[0.1, 0.3, 4]} />{glow(0.5)}</mesh>
-      </>;
-  }
-}
-
-function CoreBox({ box }: { box: NearbyBox }) {
-  const crystal = useRef<THREE.Mesh>(null!);
+/** An alien pod: six armoured petals held open around a floating core. */
+function CoreBox({ box, fx }: { box: NearbyBox; fx: Effects }) {
+  const crystal = useRef<THREE.Group>(null!);
+  const light = useRef<THREE.MeshStandardMaterial>(null!);
+  const ring = useRef<THREE.Mesh>(null!);
   const color = BOX_COLORS[box.kind];
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }, dt) => {
     const t = clock.elapsedTime;
-    crystal.current.rotation.y = t;
-    crystal.current.position.y = 1.05 + Math.sin(t * 2) * 0.07;
+    crystal.current.rotation.set(Math.sin(t * 0.7) * 0.3, t * 0.9, 0);
+    crystal.current.position.y = 0.92 + Math.sin(t * 2) * 0.05;
+    ring.current.rotation.set(Math.PI / 2 + Math.sin(t) * 0.25, Math.cos(t * 0.8) * 0.25, 0);
     const flicker = box.kind === "UNSTABLE" ? Math.sin(t * 23) * Math.sin(t * 7) : Math.sin(t * 2);
-    (crystal.current.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6 + flicker * 0.8;
+    light.current.emissiveIntensity = 3.4 + flicker * 1.6;
+    if (Math.random() < dt * (box.kind === "DORMANT" ? 4 : 14) && camera.position.distanceToSquared(crystal.current.getWorldPosition(P)) < 900)
+      fx.emit({ at: P, count: 1, color, size: 0.03, life: 1.1, speed: 0.35, push: UPWARD, glow: true, spread: 1.4 });
   });
   return (
     <group position={[box.x, 0, box.z]}>
-      <mesh position-y={0.3} castShadow>
-        <cylinderGeometry args={[0.5, 0.65, 0.6, 6]} />
-        <meshStandardMaterial color="#2a3245" metalness={0.4} roughness={0.5} />
-      </mesh>
-      <mesh position-y={0.62}>
-        <torusGeometry args={[0.42, 0.04, 6, 6]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} />
-      </mesh>
-      <mesh ref={crystal}>
-        <octahedronGeometry args={[0.24]} />
-        <meshStandardMaterial color={color} emissive={color} />
-      </mesh>
+      <mesh position-y={0.09} castShadow receiveShadow material={CASE}><cylinderGeometry args={[0.52, 0.64, 0.18, 6]} /></mesh>
+      <mesh position-y={0.24} material={RIB} castShadow><cylinderGeometry args={[0.3, 0.42, 0.14, 12]} /></mesh>
+      {Array.from({ length: 6 }, (_, i) => (
+        <group key={i} rotation-y={(i * Math.PI) / 3}>
+          <mesh position={[0, 0.42, 0.47]} rotation-x={0.42} castShadow material={CASE}><boxGeometry args={[0.32, 0.56, 0.05]} /></mesh>
+          <mesh position={[0, 0.72, 0.565]} rotation-x={-0.5} castShadow material={RIB}><boxGeometry args={[0.22, 0.2, 0.04]} /></mesh>
+          <mesh position={[0, 0.4, 0.432]} rotation-x={0.42}><planeGeometry args={[0.035, 0.42]} /><meshBasicMaterial color={color} side={THREE.DoubleSide} /></mesh>
+        </group>
+      ))}
+      <group ref={crystal}>
+        <mesh castShadow>
+          <icosahedronGeometry args={[0.15, 0]} />
+          <meshStandardMaterial ref={light} color={color} emissive={color} roughness={0.15} flatShading />
+        </mesh>
+      </group>
+      <mesh ref={ring} position-y={0.92} material={RIB}><torusGeometry args={[0.27, 0.014, 8, 40]} /></mesh>
       {(box.kind === "SIGNAL" || box.personal) && (
         <mesh position-y={15}>
-          <cylinderGeometry args={[0.18, 0.18, 30, 10, 1, true]} />
-          <meshBasicMaterial color={color} transparent opacity={0.35} depthWrite={false} />
+          <cylinderGeometry args={[0.1, 0.16, 30, 10, 1, true]} />
+          <meshBasicMaterial color={color} transparent opacity={0.3} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
         </mesh>
       )}
     </group>
   );
 }
 
-function Barrier({ id, game }: { id: string; game: Game }) {
-  const face = useRef<THREE.MeshStandardMaterial>(null!);
+const BASALT = new THREE.MeshStandardMaterial({ color: "#3a3738", roughness: 0.85, flatShading: true });
+const GEM = new THREE.OctahedronGeometry(1, 0);
+const COLUMN = new THREE.CylinderGeometry(0.9, 1, 1, 6);
+
+/** Basalt columns punch out of the road with a glowing geode seam between them. */
+function Barrier({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
   const b = game.room.state.barriers.get(id);
+  const rows = useRef<THREE.Group>(null!);
+  const seam = useMemo(() => new THREE.MeshStandardMaterial({ color: "#2a0d1a", emissive: WALL_COLOR, roughness: 0.12, metalness: 0.1, flatShading: true }), []);
+  useEffect(() => () => seam.dispose(), [seam]);
+  const gems = useRef<THREE.Group>(null!);
+  const born = useRef(performance.now());
+  const health = useRef(b?.health ?? 0);
+  const columns = useMemo(() => {
+    const r = random(id.length * 7 + (id.charCodeAt(0) || 1)), n = Math.round((b?.width ?? 3) / 0.27), w = (b?.width ?? 3) / n;
+    return Array.from({ length: n }, (_, i) => ({ x: -(b?.width ?? 3) / 2 + (i + 0.5) * w, z: r.range(-0.05, 0.05), h: (b?.height ?? 2.2) * r.range(0.9, 1.1), r: w * r.range(0.56, 0.68), tilt: r.range(-0.05, 0.05), wait: Math.abs(i - n / 2) * 0.018, gem: r.range(0.45, 0.8), lean: r.range(-0.16, 0.16) }));
+  }, [id, b]);
+  useEffect(() => () => { // breaks apart when it is shot down or runs out
+    if (!b) return;
+    for (const c of columns) fx.emit({ at: P.set(b.x + c.x * Math.cos(b.yaw), 0.4 + Math.random() * 1.4, b.z - c.x * Math.sin(b.yaw)), count: 4, color: Math.random() < 0.35 ? WALL_COLOR : "#3a3738", size: 0.1, life: 0.8, speed: 1.6, gravity: 7, alpha: 1 });
+  }, [b, columns, fx]);
   useFrame(() => {
     const live = game.room.state.barriers.get(id);
-    if (live && face.current) face.current.opacity = 0.25 + 0.45 * (live.health / live.maxHealth);
+    if (!live) return;
+    const t = (performance.now() - born.current) / 1000;
+    rows.current.children.forEach((m, i) => {
+      const c = columns[i], k = 1 - (1 - clamp((t - c.wait) / 0.2, 0, 1)) ** 3;
+      m.position.y = c.h * (k - 0.5);
+    });
+    const left = live.health / live.maxHealth;
+    // The geode burns brighter as the rock around it gives way.
+    seam.emissiveIntensity = 0.32 + (1 - left) * 0.9 + (live.health < health.current ? 2.5 : 0);
+    gems.current.scale.y = smoothstep(t, 0.12, 0.34);
+    health.current = live.health;
   });
   if (!b) return null;
-  const shards = Math.round(b.width / 0.5), color = ALIEN_COLORS.DIAMONDHEAD;
   return (
     <group position={[b.x, 0, b.z]} rotation-y={b.yaw}>
-      <mesh position-y={b.height / 2}>
-        <boxGeometry args={[b.width, b.height, 0.1]} />
-        <meshStandardMaterial ref={face} color={color} emissive={color} emissiveIntensity={0.35} transparent roughness={0.1} />
-      </mesh>
-      {Array.from({ length: shards }, (_, i) => (
-        <mesh key={i} position={[(i + 0.5) * (b.width / shards) - b.width / 2, 0.3, 0]} rotation-y={i} castShadow>
-          <coneGeometry args={[0.24, 0.7 + (i % 3) * 0.35, 4]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.3} />
-        </mesh>
-      ))}
+      <group ref={rows}>
+        {columns.map((c, i) => <mesh key={i} geometry={COLUMN} material={BASALT} position={[c.x, -c.h, c.z]} rotation={[c.tilt, i, c.tilt]} scale={[c.r, c.h, c.r]} castShadow receiveShadow />)}
+      </group>
+      <group ref={gems}>
+        {columns.slice(1).map((c, i) => [0.24, 0.62, 0.95].map((h, j) => (
+          <mesh key={`${i}-${j}`} geometry={GEM} material={seam} position={[(c.x + columns[i].x) / 2, b.height * h * c.gem + 0.2, (j - 1) * 0.05]} rotation={[c.lean, j + i, c.lean * (j - 1)]} scale={[0.1, 0.4 * c.gem + 0.16, 0.14]} />
+        )))}
+      </group>
     </group>
   );
 }
 
-function TracerLine({ t }: { t: Tracer }) {
-  const from = new THREE.Vector3(t.from.x, t.from.y - 0.25, t.from.z), to = new THREE.Vector3(t.to.x, t.to.y, t.to.z);
-  const along = to.clone().sub(from), length = along.length();
-  if (length < 0.01) return null;
-  return (
-    <mesh position={from.clone().add(to).multiplyScalar(0.5)} quaternion={new THREE.Quaternion().setFromUnitVectors(TRACER_UP, along.normalize())}>
-      <cylinderGeometry args={[0.02, 0.02, length, 5]} />
-      <meshBasicMaterial color="#fff0b0" transparent opacity={0.8} toneMapped={false} />
-    </mesh>
-  );
+/**
+ * Light cast on the street by the nearest waking core, in the colour of its rarity. One lamp is always in the
+ * scene, because adding or removing a light makes the renderer recompile every material and stalls the game.
+ */
+function RevealLight({ game }: { game: Game }) {
+  const light = useRef<THREE.PointLight>(null!);
+  useFrame(({ camera }) => {
+    const { avatars } = game.room.state;
+    let best = Infinity;
+    light.current.intensity = 0;
+    for (const r of game.reveals.values()) {
+      const a = avatars?.get(r.avatarId);
+      const away = a ? Math.hypot(a.x - camera.position.x, a.z - camera.position.z) : Infinity;
+      if (!a || away >= best) continue;
+      best = away;
+      const t = Math.max(0, (performance.now() - r.startedAt) / 1000);
+      light.current.position.set(a.x, 1.3, a.z);
+      light.current.color.set(RARITY_COLORS[r.rarity]);
+      light.current.intensity = t < 1 ? t * 16 : 34 * Math.exp(-(t - 1) * 2.6);
+    }
+  });
+  return <pointLight ref={light} intensity={0} distance={11} decay={1.8} />;
 }
 
-/** Coloured column that tells everyone nearby how rare the core was. */
-function RevealBeam({ r, game }: { r: Reveal; game: Game }) {
+/** The ring that closes in on a waking core and bursts outward when it bonds. */
+function RevealGlow({ r, game }: { r: Reveal; game: Game }) {
   const group = useRef<THREE.Group>(null!);
-  const beam = useRef<THREE.MeshBasicMaterial>(null!);
+  const ring = useRef<THREE.Mesh>(null!);
   useFrame(() => {
     const a = game.room.state.avatars.get(r.avatarId);
     if (a) group.current.position.set(a.x, 0, a.z);
-    const k = THREE.MathUtils.clamp((performance.now() - r.startedAt) / (r.endsAt - r.startedAt), 0, 1);
-    group.current.rotation.y = k * 8;
-    group.current.scale.set(1 + k, 1, 1 + k);
-    beam.current.opacity = 0.5 * (1 - k);
+    const t = (performance.now() - r.startedAt) / 1000, gather = clamp(t, 0, 1);
+    const wave = clamp((t - 1) / 0.6, 0, 1);
+    ring.current.scale.setScalar(t < 1 ? 1.6 - gather * 0.9 : 0.7 + (1 - (1 - wave) ** 3) * 3.4);
+    (ring.current.material as THREE.MeshBasicMaterial).opacity = t < 1 ? gather * 0.55 : 0.55 * (1 - wave);
   });
   return (
     <group ref={group}>
-      <mesh position-y={10}>
-        <cylinderGeometry args={[0.9, 0.9, 20, 6, 1, true]} />
-        <meshBasicMaterial ref={beam} color={RARITY_COLORS[r.rarity]} transparent side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+      <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.05}>
+        <ringGeometry args={[0.93, 1, 64]} />
+        <meshBasicMaterial color={RARITY_COLORS[r.rarity]} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
     </group>
   );
@@ -304,33 +329,42 @@ function TelegraphRing({ t, game }: { t: Telegraph; game: Game }) {
     const a = game.room.state.avatars.get(t.avatarId);
     if (a) group.current.position.set(a.x, 0.04, a.z);
     const progress = (game.serverNow() - t.startsAt) / Math.max(1, t.endsAt - t.startsAt);
-    fill.current.scale.setScalar(THREE.MathUtils.clamp(progress, 0.01, 1));
+    fill.current.scale.setScalar(clamp(progress, 0.01, 1));
   });
   return (
     <group ref={group} rotation-x={-Math.PI / 2}>
       <mesh>
-        <ringGeometry args={[t.radius - 0.15, t.radius, 72]} />
-        <meshBasicMaterial color="#ffd257" transparent opacity={0.95} depthWrite={false} />
+        <ringGeometry args={[t.radius - 0.1, t.radius, 96]} />
+        <meshBasicMaterial color="#ffd257" transparent opacity={0.9} depthWrite={false} />
       </mesh>
       <mesh ref={fill}>
         <circleGeometry args={[t.radius, 72]} />
-        <meshBasicMaterial color={ELECTRIC} transparent opacity={0.22} depthWrite={false} />
+        <meshBasicMaterial color={PULSE_COLOR} transparent opacity={0.14} depthWrite={false} />
       </mesh>
     </group>
   );
 }
 
-function PulseWave({ p }: { p: Pulse }) {
+const WAVE = {
+  vertexShader: "varying vec3 vN;varying vec3 vV;varying vec3 vP;void main(){vP=position;vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}",
+  fragmentShader: "uniform float uK;uniform vec3 uColor;varying vec3 vN;varying vec3 vV;varying vec3 vP;void main(){float rim=pow(1.-abs(dot(vN,vV)),3.);float arc=pow(abs(sin(atan(vP.z,vP.x)*9.+vP.y*14.+uK*30.)),24.);gl_FragColor=vec4(uColor*2.4,(rim*.7+arc*.45)*(1.-uK));}",
+};
+function PulseWave({ p, fx }: { p: Pulse; fx: Effects }) {
   const mesh = useRef<THREE.Mesh>(null!);
-  useFrame(() => {
-    const k = Math.min(1, (performance.now() - p.bornAt) / 450);
-    mesh.current.scale.setScalar(Math.max(0.01, p.radius * (1 - (1 - k) ** 3)));
-    (mesh.current.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - k);
+  const uniforms = useMemo(() => ({ uK: { value: 0 }, uColor: { value: new THREE.Color(PULSE_COLOR) } }), []);
+  useFrame((_, dt) => {
+    const k = Math.min(1, (performance.now() - p.bornAt) / 550), size = Math.max(0.01, p.radius * (1 - (1 - k) ** 3));
+    mesh.current.scale.setScalar(size);
+    uniforms.uK.value = k;
+    if (k < 0.7) for (let i = 0; i < dt * 500; i++) {
+      const a = Math.random() * Math.PI * 2;
+      fx.emit({ at: P.set(p.x + Math.cos(a) * size, 0.1 + Math.random() * 0.7, p.z + Math.sin(a) * size), count: 1, color: PULSE_COLOR, size: 0.07, life: 0.25, speed: 2, glow: true });
+    }
   });
   return (
     <mesh ref={mesh} position={[p.x, 0, p.z]}>
-      <sphereGeometry args={[1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-      <meshBasicMaterial color={ELECTRIC} transparent side={THREE.DoubleSide} depthWrite={false} />
+      <sphereGeometry args={[1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      <shaderMaterial args={[{ ...WAVE, uniforms }]} transparent side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
     </mesh>
   );
 }
@@ -348,14 +382,30 @@ function crosshairTarget(game: Game, camera: THREE.Camera, skip: number): Vec3 {
   return start.addScaledVector(dir, reach);
 }
 
+/** Free distance for a camera of some thickness, so that corners never slice into the picture. */
+function clearance(from: THREE.Vector3, dir: THREE.Vector3, max: number): number {
+  const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(0.22);
+  let free = max;
+  for (const [s, up] of [[0, 0], [1, 0.12], [-1, 0.12], [1, -0.12], [-1, -0.12]]) {
+    const start = { x: from.x + side.x * s, y: Math.max(0.12, from.y + up), z: from.z + side.z * s };
+    free = Math.min(free, rayWorld(start, dir, max + 0.2) - 0.2);
+  }
+  // The boundary wall is not an obstacle to shots, but it is one to the camera.
+  const edge = ARENA_HALF - 0.1;
+  for (const [p, d] of [[from.x, dir.x], [from.z, dir.z]]) if (Math.abs(d) > 1e-6) free = Math.min(free, (Math.sign(d) * edge - p) / d);
+  return Math.max(0.25, free);
+}
+
 function Controls({ game }: { game: Game }) {
   const { gl, camera } = useThree();
   const sinceSend = useRef(0);
   const focus = useRef(new THREE.Vector3());
+  const view = useRef({ side: 0.62, up: 0.12, back: 3, fov: 62, free: 3, shake: 0, roll: 0 });
 
   useEffect(() => {
     const canvas = gl.domElement;
     const down = (e: KeyboardEvent) => {
+      if (e.code === "Space") e.preventDefault(); // otherwise it presses whichever button was clicked last
       if (e.repeat) return;
       game.keys.add(e.code);
       if (e.code === "KeyQ") game.castAbility(game.heading());
@@ -365,20 +415,30 @@ function Controls({ game }: { game: Game }) {
     const up = (e: KeyboardEvent) => game.keys.delete(e.code);
     const release = () => game.releaseAll();
     const press = (e: MouseEvent) => {
-      if (e.button !== 0 || matchMedia("(pointer: coarse)").matches) return;
-      if (document.pointerLockElement === canvas) game.trigger = { held: true, tapped: true };
+      if (matchMedia("(pointer: coarse)").matches) return;
+      const locked = document.pointerLockElement === canvas;
+      if (e.button === 2 && locked) game.aimHeld = true;
+      if (e.button !== 0) return;
+      if (locked) game.trigger = { held: true, tapped: true };
       else void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
     };
-    const lift = () => { game.trigger.held = false; };
-    const look = (e: MouseEvent) => {
-      if (document.pointerLockElement === canvas) game.look(e.movementX * 0.0025, e.movementY * 0.002);
+    const lift = (e: MouseEvent) => {
+      if (e.button === 0) game.trigger.held = false;
+      if (e.button === 2) game.aimHeld = false;
     };
+    const look = (e: MouseEvent) => {
+      if (document.pointerLockElement !== canvas) return;
+      const slow = game.aiming ? 0.6 : 1;
+      game.look(e.movementX * 0.0025 * slow, e.movementY * 0.002 * slow);
+    };
+    const noMenu = (e: Event) => e.preventDefault();
     addEventListener("keydown", down);
     addEventListener("keyup", up);
     addEventListener("blur", release);
     addEventListener("mousemove", look);
     addEventListener("mouseup", lift);
     canvas.addEventListener("mousedown", press);
+    canvas.addEventListener("contextmenu", noMenu);
     return () => {
       removeEventListener("keydown", down);
       removeEventListener("keyup", up);
@@ -386,24 +446,41 @@ function Controls({ game }: { game: Game }) {
       removeEventListener("mousemove", look);
       removeEventListener("mouseup", lift);
       canvas.removeEventListener("mousedown", press);
+      canvas.removeEventListener("contextmenu", noMenu);
     };
   }, [game, gl]);
 
-  useFrame((_, dt) => {
-    const me = game.me;
+  useFrame((_, frame) => {
+    const me = game.me, dt = Math.min(frame, 0.1);
     if (!me) return;
     if (!me.alive && document.pointerLockElement) document.exitPointerLock();
-    const eye = me.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT;
-    const f = focus.current;
+    const eye = me.y + (me.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT);
+    const f = focus.current, v = view.current, power = game.shownPower(game.avatarId), species = power && SPECIES[power];
+    const reveal = game.reveals.get(game.avatarId), aiming = game.aiming && !reveal;
     if (Math.hypot(me.x - f.x, me.z - f.z) > 4) f.set(me.x, eye, me.z);
-    f.set(damp(f.x, me.x, 18, dt), damp(f.y, eye + 0.25, 14, dt), damp(f.z, me.z, 18, dt));
+    f.set(damp(f.x, me.x, 18, dt), damp(f.y, me.alive ? eye : 0.8, me.alive ? 13 : 4, dt), damp(f.z, me.z, 18, dt));
 
-    // Over the right shoulder, pulled in if a wall is behind the player.
-    camera.rotation.set(-game.pitch, game.yaw, 0, "YXZ");
-    const offset = new THREE.Vector3(0.75, 0.15, 4.2).applyEuler(camera.rotation);
-    const wanted = offset.length(), back = offset.clone().divideScalar(wanted);
-    const distance = Math.max(0.4, Math.min(wanted, rayWorld(f, back, wanted) - 0.25));
-    camera.position.copy(f).addScaledVector(back, distance);
+    // Over the right shoulder; close when aiming, wider for bigger bodies and while transforming.
+    const fast = Math.hypot(game.heading().x, game.heading().z) > 0.5 && (game.keys.has("ShiftLeft") || game.touch.sprint) && !me.crouching;
+    v.side = damp(v.side, reveal ? 0.15 : aiming ? 0.48 : 0.62 + (species?.cameraBack ?? 0) * 0.25, 9, dt);
+    v.up = damp(v.up, (aiming ? 0.14 : 0.2) + (species?.cameraUp ?? 0), 9, dt);
+    v.back = damp(v.back, !me.alive ? 4.4 : reveal ? 3.7 : aiming ? 1.45 + (species?.cameraBack ?? 0) * 0.6 : 2.75 + (species?.cameraBack ?? 0), aiming ? 13 : 7, dt);
+    v.fov = damp(v.fov, aiming ? 46 : fast ? 67 : 62, 10, dt);
+    game.kick *= Math.exp(-dt * 11);
+    if (reveal) { const t = (performance.now() - reveal.startedAt) / 1000; v.shake = t < 1 ? t * 0.006 : 0.02 * Math.exp(-(t - 1) * 5); } else v.shake *= Math.exp(-dt * 8);
+    const wobble = () => (Math.random() - 0.5) * v.shake;
+    camera.rotation.set(-game.pitch + game.kick + wobble(), game.yaw + wobble(), 0, "YXZ");
+
+    // First out to the shoulder, then back; each leg stops at walls.
+    const right = P.set(1, 0, 0).applyEuler(camera.rotation).clone(), out = Math.min(v.side, clearance(f, right, v.side));
+    const pivot = f.clone().addScaledVector(right, out);
+    pivot.y += v.up;
+    const back = new THREE.Vector3(0, 0, 1).applyEuler(camera.rotation), free = clearance(pivot, back, v.back);
+    // Snaps in at once so nothing is ever clipped, but eases back out.
+    v.free = free < v.free ? free : damp(v.free, free, 6, dt);
+    camera.position.copy(pivot).addScaledVector(back, v.free);
+    const lens = camera as THREE.PerspectiveCamera;
+    if (Math.abs(lens.fov - v.fov) > 0.01) { lens.fov = v.fov; lens.updateProjectionMatrix(); }
 
     sinceSend.current += dt;
     if (sinceSend.current < INPUT_INTERVAL || !game.room.connection.isOpen) return;
@@ -411,12 +488,14 @@ function Controls({ game }: { game: Game }) {
     const { x, z } = game.heading();
     const fire = game.trigger.held || game.trigger.tapped;
     game.trigger.tapped = false;
-    const target = fire ? crosshairTarget(game, camera, distance) : undefined;
+    const target = fire ? crosshairTarget(game, camera, v.free) : undefined;
     game.room.send("input", {
-      mx: x, mz: z, yaw: game.yaw,
+      mx: x, mz: z, yaw: game.yaw, pitch: game.pitch, jump: game.keys.has("Space") || game.touch.jump,
       sprint: game.keys.has("ShiftLeft") || game.touch.sprint, crouch: game.keys.has("KeyC") || game.touch.crouch, fire,
       aim: target && { x: target.x - me.x, y: target.y - eye, z: target.z - me.z },
     });
   });
   return null;
 }
+
+const P = new THREE.Vector3(), UPWARD = new THREE.Vector3(0, 0.35, 0);

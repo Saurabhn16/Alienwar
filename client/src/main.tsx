@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
+import { loadAssets } from "./assets";
 import { Game } from "./game";
 import { Hud } from "./Hud";
 import { Scene } from "./Scene";
@@ -20,6 +21,9 @@ function App() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(0);
+  // Starts early, so most of the city is here by the time a name is typed.
+  useEffect(() => { loadAssets(setLoaded).catch(() => {}); }, []);
 
   async function join(e?: FormEvent) {
     e?.preventDefault();
@@ -27,6 +31,13 @@ function App() {
     goLandscape();
     setBusy(true);
     setError("");
+    try {
+      await loadAssets(setLoaded);
+    } catch {
+      setError("Couldn't load the city. Check your connection, then try again.");
+      setBusy(false);
+      return;
+    }
     try {
       setGame(await Game.connect(name, () => {
         setGame(undefined);
@@ -45,12 +56,15 @@ function App() {
     await join();
   }
 
+  // Lets automated checks drive the game during development.
+  if (import.meta.env.DEV) Object.assign(window, { __game: game });
   if (game) return <><Scene game={game} /><Hud game={game} onPlayAgain={playAgain} /></>;
   return (
     <form className="join" onSubmit={join}>
       <h1>THE LAST 16</h1>
       <label>Your name<input value={name} maxLength={20} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-      <button disabled={busy}>{busy ? "Joining…" : "Join match"}</button>
+      <button disabled={busy}>{!busy ? "Join match" : loaded < 1 ? `Loading ${Math.round(loaded * 100)}%` : "Joining…"}</button>
+      <div className="bar" aria-hidden="true"><i style={{ width: `${loaded * 100}%` }} /></div>
       {error && <p role="alert">{error}</p>}
     </form>
   );

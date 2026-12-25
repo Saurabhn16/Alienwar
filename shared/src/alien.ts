@@ -4,12 +4,12 @@ export const RARITIES = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYT
 export type AlienRarity = (typeof RARITIES)[number];
 export type BoxType = "DORMANT" | "UNSTABLE" | "SIGNAL";
 
-/** Every implemented alien. Names, rarity and player-facing text live here only. */
+/** Every implemented alien. Names, rarity and player-facing text live here only. IDs are internal; the creatures are original designs. */
 export const ALIENS = {
-  FEEDBACK: { name: "Feedback", rarity: "COMMON", summary: "Electric pulse that jams nearby enemies" },
-  GHOSTFREAK: { name: "Ghostfreak", rarity: "COMMON", summary: "Fade from sight until you fire or sprint" },
-  XLR8: { name: "XLR8", rarity: "UNCOMMON", summary: "Dash in the direction you are moving" },
-  DIAMONDHEAD: { name: "Diamondhead", rarity: "RARE", summary: "Raise a crystal wall that stops shots" },
+  FEEDBACK: { name: "Arcmantle", rarity: "COMMON", summary: "Electric pulse that jams nearby enemies" },
+  GHOSTFREAK: { name: "Hollowmere", rarity: "COMMON", summary: "Fade from sight until you fire or sprint" },
+  XLR8: { name: "Skirr", rarity: "UNCOMMON", summary: "Dash in the direction you are moving" },
+  DIAMONDHEAD: { name: "Basaltor", rarity: "RARE", summary: "Raise a geode wall that stops shots" },
 } as const satisfies Record<string, { name: string; rarity: AlienRarity; summary: string }>;
 export type AlienPowerId = keyof typeof ALIENS;
 export const ALIEN_IDS = Object.keys(ALIENS) as AlienPowerId[];
