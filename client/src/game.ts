@@ -4,13 +4,14 @@ import {
   type ServerMessages, type ServerMessageType, type Vec3,
 } from "@last16/shared";
 import type { MatchState } from "../../game-server/src/state/MatchState";
-import { playBlast, playHit, playPulse, playReveal, playShot, playSlam, playThrow, playWindup } from "./sound";
+import { playBlast, playHit, playPulse, playReveal, playShard, playShot, playSlam, playThrow, playWindup } from "./sound";
 
 export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number; powerId: AlienPowerId }
 export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE"; x: number; z: number; radius: number; bornAt: number }
 
 export interface Shot { avatarId: string; from: Vec3; to: Vec3; hit: boolean }
 export interface Blast { position: Vec3; radius: number }
+export interface Shatter { position: Vec3; body: boolean }
 export interface Reveal { avatarId: string; powerId: AlienPowerId; rarity: AlienRarity; startedAt: number; endsAt: number }
 export interface NearbyBox { id: string; kind: BoxType; x: number; z: number; personal: boolean }
 
@@ -32,6 +33,8 @@ export class Game {
   readonly shots: Shot[] = [];
   /** Fireballs that went off since the last frame. */
   readonly blasts: Blast[] = [];
+  /** Crystal shards that broke since the last frame. */
+  readonly shatters: Shatter[] = [];
   /** Set by the scene: the direction from the player's eyes to the crosshair. */
   crosshairAim?: () => Vec3;
   /** Page time in seconds of the last shot and last wound, by avatar. For animation only. */
@@ -89,6 +92,16 @@ export class Game {
       for (const id of m.affected) g.hurtAt.set(id, now);
       playBlast(g.volumeAt(m.position));
       if (m.avatarId === g.avatarId && m.affected.length) {
+        g.hitAt = performance.now();
+        playHit();
+      }
+    });
+    on("combat:shard", (g, m) => {
+      if (g.shatters.length < 32) g.shatters.push({ position: m.position, body: !!m.victimId });
+      playShard(g.volumeAt(m.position));
+      if (!m.victimId) return;
+      g.hurtAt.set(m.victimId, performance.now() / 1000);
+      if (m.avatarId === g.avatarId) {
         g.hitAt = performance.now();
         playHit();
       }
@@ -172,6 +185,18 @@ export class Game {
     const thrown = this.player?.core?.powerId === "KILNBACK" && this.crosshairAim?.();
     const aim = dash ? { ...direction, y: 0 } : thrown ? thrown : { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) };
     this.room.send("alien:ability:use", { requestId: this.requestId(), aim });
+  }
+
+  get canThrowShards() { return this.player?.core?.powerId === "DIAMONDHEAD"; }
+
+  /** Page time of the last throw, to tell its windup from the main power's. */
+  threwAt = -Infinity;
+
+  /** Basaltor's second attack. Does nothing for other aliens. */
+  throwShards() {
+    if (!this.canThrowShards || !this.crosshairAim) return;
+    if (this.player!.own.shardsReadyAt <= this.serverNow() && !this.me?.windupEndsAt) this.threwAt = performance.now();
+    this.room.send("alien:shards:throw", { requestId: this.requestId(), aim: this.crosshairAim() });
   }
 
   reload() { this.room.send("combat:reload"); }

@@ -96,6 +96,10 @@ export const DIAMONDHEAD: AlienPowerDefinition<DiamondheadLevel> = {
   },
 };
 export const DIAMONDHEAD_WALL = { height: 2.2, ahead: 1.5 } as const;
+/** Second attack, on its own cooldown. Every shard flies and hits separately. */
+export const BASALTOR_SHARDS = {
+  windupMs: 300, cooldownMs: 12_000, speed: 28, range: 18, damage: 9, fanDeg: 4, count: { 1: 3, 2: 4, 3: 5 },
+} as const;
 export const DIAMONDHEAD_PASSIVE = { calmMs: 8_000, shieldPerSecond: 3, maxPerCalm: 25 } as const;
 
 export const TOLLGAR: AlienPowerDefinition<TollgarLevel> = {

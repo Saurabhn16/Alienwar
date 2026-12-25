@@ -9,9 +9,9 @@ THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Mile
 | Tollgar | `TOLLGAR` | ground slam that throws enemies back |
 | Kilnback | `KILNBACK` | fireball that leaves burning ground |
 | Skirr | `XLR8` | dash |
-| Basaltor | `DIAMONDHEAD` | wall |
+| Basaltor | `DIAMONDHEAD` | wall, and crystal shards on F |
 
-Controls: WASD move, Shift sprint, Space jump, C crouch, left click fire, right click aim, R reload, Q alien power, E open.
+Controls: WASD move, Shift sprint, Space jump, C crouch, left click fire, right click aim, R reload, Q alien power, F crystal shards (Basaltor), E open.
 
     npm install
     npm run dev        # server on :2567, game on http://localhost:5173

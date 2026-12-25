@@ -10,6 +10,7 @@ import { AlienCoreService, type RollLogEntry } from "../systems/alien/AlienCoreS
 import { AlienEvolutionService } from "../systems/alien/AlienEvolutionService";
 import { CombatService } from "../systems/combat/CombatService";
 import { FireService } from "../systems/combat/FireService";
+import { ShardService } from "../systems/combat/ShardService";
 import { moveActor } from "../systems/movement";
 
 const TICK_MS = 1000 / 30;
@@ -91,6 +92,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
 
   private readonly fire = new FireService(this.world, this.state, this.combat);
 
+  private readonly shards = new ShardService(this.world, this.state, this.combat);
+
   onCreate() {
     this.state.roundStartedAt = this.world.now();
     this.cores.spawnRoundOneBoxes();
@@ -115,6 +118,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
         if (session && this.allowAlienMessage(session)) run(session.actor, raw);
       });
     onAlien("alien:ability:use", (actor, raw) => this.abilities.use(actor, raw));
+    onAlien("alien:shards:throw", (actor, raw) => this.shards.use(actor, raw));
     onAlien("alien:box:open", (actor, raw) => this.cores.open(actor, raw));
     if (MatchRoom.debugCommands) this.registerDebugCommands();
     this.setSimulationInterval((dt) => this.tick(dt), TICK_MS);
@@ -143,6 +147,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const session = this.sessions.get(client.sessionId);
     if (!session) return;
     this.abilities.remove(session.actor);
+    this.shards.remove(session.actor);
     this.cores.remove(session.actor);
     this.sessions.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
@@ -165,6 +170,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     for (const { actor, input } of this.sessions.values()) if (input.fire) this.combat.fire(actor, input.aim);
     this.combat.tick(dtMs / 1000);
     this.fire.tick(dtMs);
+    this.shards.tick(dtMs);
     this.abilities.tick();
     this.cores.tick();
   }
@@ -172,6 +178,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private stopEverything(actor: Actor) {
     if (!actor.alive) actor.avatar.y = actor.rise = 0; // bodies rest on the ground
     this.abilities.stop(actor);
+    this.shards.stop(actor);
     this.cores.cancel(actor);
   }
 
@@ -228,7 +235,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     on("setLevel", (actor, message) => {
       if ([1, 2, 3].includes(message?.level)) actor.setLevel(message.level as AlienLevel);
     });
-    on("resetCooldown", (actor) => this.abilities.cooldowns.reset(actor));
+    on("resetCooldown", (actor) => {
+      this.abilities.cooldowns.reset(actor);
+      actor.own.shardsReadyAt = 0;
+    });
     on("kill", (actor) => this.combat.damage(actor, 1_000));
     on("respawn", (actor) => {
       actor.refill();

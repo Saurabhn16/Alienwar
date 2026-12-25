@@ -55,6 +55,7 @@ export class Actor {
     this.avatar.powerId = powerId;
     this.avatar.level = core.level;
     this.recharges = [];
+    this.own.shardsReadyAt = 0;
     return core;
   }
 

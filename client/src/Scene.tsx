@@ -23,7 +23,7 @@ const PULSE_COLOR = SPECIES.FEEDBACK.glow, WALL_COLOR = SPECIES.DIAMONDHEAD.glow
 /** Deeper than the glow, because overlapping particles add up towards white. */
 const FIRE_PARTICLE = "#1238e0";
 /** Must match the speed the server flies it at. */
-const FIREBALL_SPEED = 20;
+const FIREBALL_SPEED = 20, SHARD_SPEED = 28;
 /** Phones get lighter graphics to stay smooth. */
 const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
@@ -169,10 +169,16 @@ function Entities({ game }: { game: Game }) {
       fx.emit({ at, count: 14, color: "#e8f0ff", size: 0.05, life: 0.6, speed: 5, gravity: 8, glow: true });
       fx.emit({ at, count: 10, color: "#3b3d45", size: 0.4, grow: 1, life: 1.1, speed: 1.2, alpha: 0.3 });
     }
+    for (const s of game.shatters.splice(0)) {
+      const at = new THREE.Vector3(s.position.x, Math.max(0.05, s.position.y), s.position.z);
+      fx.emit({ at, count: 9, color: "#d8466f", size: 0.05, life: 0.55, speed: 2.6, gravity: 8, alpha: 1 });
+      fx.emit({ at, count: 6, color: WALL_COLOR, size: 0.07, life: 0.25, speed: 1.6, glow: true });
+      if (!s.body) fx.emit({ at, count: 2, color: "#8b8378", size: 0.12, grow: 0.7, life: 0.5, speed: 0.4, alpha: 0.25 });
+    }
     fx.update(Math.min(dt, 0.1), camera);
     refresh([
       ...(state.avatars?.keys() ?? []), "|", ...game.boxes().map((b) => b.id), "|", ...(state.barriers?.keys() ?? []), "|",
-      ...(state.fireballs?.keys() ?? []), "|", ...(state.fires?.keys() ?? []), "|",
+      ...(state.fireballs?.keys() ?? []), "|", ...(state.shards?.keys() ?? []), "|", ...(state.fires?.keys() ?? []), "|",
       ...game.telegraphs.keys(), "|", ...game.pulses.keys(), "|", ...game.reveals.keys(),
     ].join());
   });
@@ -184,6 +190,7 @@ function Entities({ game }: { game: Game }) {
       {boxes.map((b) => <CoreBox key={b.id} box={b} fx={fx} />)}
       {[...(state.barriers?.keys() ?? [])].map((id) => <Barrier key={id} id={id} game={game} fx={fx} />)}
       {[...(state.fireballs?.keys() ?? [])].map((id) => <Fireball key={id} id={id} game={game} fx={fx} />)}
+      {[...(state.shards?.keys() ?? [])].map((id) => <CrystalShard key={id} id={id} game={game} fx={fx} />)}
       {[...(state.fires?.keys() ?? [])].map((id) => <BurningGround key={id} id={id} game={game} fx={fx} />)}
       {[...game.telegraphs.values()].filter((t) => t.radius > 0).map((t) => <TelegraphRing key={t.castId} t={t} game={game} />)}
       {[...game.pulses.values()].map((p) => <PulseWave key={p.castId} p={p} fx={fx} />)}
@@ -408,6 +415,23 @@ function Fireball({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
   );
 }
 
+const SHARD = new THREE.MeshStandardMaterial({ color: "#d8466f", emissive: WALL_COLOR, emissiveIntensity: 1.5, roughness: 0.12, flatShading: true });
+const ALONG = new THREE.Vector3();
+/** One spinning splinter of geode, flying point first. */
+function CrystalShard({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const mesh = useRef<THREE.Mesh>(null!);
+  useFrame((_, dt) => {
+    const s = game.room.state.shards.get(id);
+    if (!s) return;
+    const run = Math.max(0, (game.serverNow() - s.firedAt) / 1000) * SHARD_SPEED;
+    const at = mesh.current.position.set(s.x + s.dx * run, Math.max(0.05, s.y + s.dy * run), s.z + s.dz * run);
+    mesh.current.quaternion.setFromUnitVectors(UPRIGHT, ALONG.set(s.dx, s.dy, s.dz));
+    mesh.current.rotateY(run * 2.5);
+    for (let i = 0; i < Math.min(4, dt * 110); i++) fx.emit({ at: P.set(at.x - s.dx * Math.random() * 0.45, at.y - s.dy * Math.random() * 0.45, at.z - s.dz * Math.random() * 0.45), count: 1, color: WALL_COLOR, size: 0.09, life: 0.3, speed: 0.2, glow: true, alpha: 0.7 });
+  });
+  return <mesh ref={mesh} geometry={GEM} material={SHARD} scale={[0.09, 0.36, 0.09]} castShadow />;
+}
+
 const FLAME = {
   vertexShader: "varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
   fragmentShader: `uniform float uT,uK,uR;uniform vec3 uColor;varying vec2 vP;
@@ -481,6 +505,7 @@ function Controls({ game }: { game: Game }) {
       if (e.repeat) return;
       game.keys.add(e.code);
       if (e.code === "KeyQ") game.castAbility(game.heading());
+      if (e.code === "KeyF") game.throwShards();
       if (e.code === "KeyE") game.openNearbyBox();
       if (e.code === "KeyR") game.reload();
     };
@@ -578,4 +603,5 @@ function Controls({ game }: { game: Game }) {
   return null;
 }
 
+const UPRIGHT = new THREE.Vector3(0, 1, 0);
 const P = new THREE.Vector3(), UPWARD = new THREE.Vector3(0, 0.35, 0);

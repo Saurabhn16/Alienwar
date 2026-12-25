@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { rayBody, rayWall, rayWorld, type Vec3 } from "@last16/shared";
+import { rayWall, rayWorld, type Vec3 } from "@last16/shared";
 import { FireballSchema, FireSchema, type MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
 import { KILNBACK_FIRE, KILNBACK_PASSIVE } from "../alien/AlienBalanceConfig";
 import type { CombatService } from "./CombatService";
+import { trace } from "./flight";
 
 interface Fireball { schema: FireballSchema; caster: Actor; at: Vec3; left: number; damage: number; fireRadius: number; fireMs: number }
 interface Fire { schema: FireSchema; caster: Actor }
@@ -32,16 +33,7 @@ export class FireService {
 
   private fly(id: string, ball: Fireball, distance: number) {
     const { at, schema, caster } = ball, dir = { x: schema.dx, y: schema.dy, z: schema.dz }, step = Math.min(distance, ball.left);
-    let reach = rayWorld(at, dir, step), barrierId: string | undefined, direct: Actor | undefined;
-    for (const target of this.world.actors()) {
-      if (target === caster || !target.alive) continue;
-      const t = rayBody(at, dir, target.avatar, target.height);
-      if (t !== null && t < reach) { reach = t; direct = target; }
-    }
-    for (const [key, barrier] of this.state.barriers.entries()) {
-      const t = rayWall(at, dir, barrier);
-      if (t !== null && t < reach) { reach = t; direct = undefined; barrierId = key; }
-    }
+    const { reach, victim: direct, barrierId } = trace(this.world, this.state, caster, at, dir, step);
     ball.left -= reach;
     const hit = reach < step;
     // Bursts a little short of a surface, so that the fire lands on the near side of a wall.

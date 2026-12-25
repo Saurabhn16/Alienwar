@@ -138,7 +138,7 @@ A push lasts 0.3 s and stops at walls. Jumping as it lands avoids it.
 
 ### KILNBACK (Uncommon, area control)
 - **Passive:** 30% less damage from burning ground.
-- **Active:** aimed plasma projectile, 20 m/s, visible trail, blocked by cover and barriers. Leaves burning ground at every level. Overlapping fires do not add up, jumping clears the flames, and the caster is never hurt. The only power that deals damage.
+- **Active:** aimed plasma projectile, 20 m/s, visible trail, blocked by cover and barriers. Leaves burning ground at every level. Overlapping fires do not add up, jumping clears the flames, and the caster is never hurt.
 
 | Windup | Range | Impact damage | Splash | Ground field | Cooldown |
 |---|---|---|---|---|---|
@@ -167,6 +167,12 @@ A push lasts 0.3 s and stops at walls. Jumping as it lands avoids it.
 | Windup | Width × height | Barrier health | Duration | Cooldown |
 |---|---|---|---|---|
 | 0.4 s | 3 / 3 / 4.5 × 2.2 m | 150 / 200 / 200 | 5 / 5.5 / 6.5 s | 42 / 40 / 38 s |
+
+- **Second active (F):** a flat fan of crystal shards on a cooldown of its own. Each shard flies at 28 m/s and hits separately. Cover and barriers stop them, including the thrower's own wall. It cannot overlap the wall's windup.
+
+| Windup | Shards | Damage each | Fan | Range | Cooldown |
+|---|---|---|---|---|---|
+| 0.3 s | 3 / 4 / 5 | 9 | 4° apart | 18 m | 12 s |
 
 ### GRAVATTACK (Rare, area control)
 - **Passive:** 30% less fall damage.

@@ -36,8 +36,11 @@ export function TouchControls({ game }: { game: Game }) {
       <LookPad game={game} className="pad fire" label="Fire" fires />
       <button className="pad power" disabled={!alien} onPointerDown={() => game.castAbility(game.heading())}
         style={alien && ready ? { borderColor: RARITY_COLORS[alien.rarity], borderWidth: 3 } : undefined}>
-        {alien ? <>{alien.name}<b>{me.windupEndsAt > now ? "…" : ready ? `Ready${core!.charges > 1 ? ` ×${core!.charges}` : ""}` : `${wait}s`}</b></> : "No alien"}
+        {alien ? <>{alien.name}<b>{me.windupEndsAt > now && performance.now() - game.threwAt >= 700 ? "…" : ready ? `Ready${core!.charges > 1 ? ` ×${core!.charges}` : ""}` : `${wait}s`}</b></> : "No alien"}
       </button>
+      {alien && game.canThrowShards && (
+        <button className="pad shards" onPointerDown={() => game.throwShards()}>Shards<b>{own.shardsReadyAt > now ? `${Math.ceil((own.shardsReadyAt - now) / 1000)}s` : "Ready"}</b></button>
+      )}
       <button className="pad reload" onPointerDown={() => game.reload()}>{own.reloadEndsAt > 0 ? "Loading" : <><b>{own.ammo}</b>Reload</>}</button>
       <button className="pad crouch" aria-pressed={game.touch.crouch} onPointerDown={() => { game.touch.crouch = !game.touch.crouch; }}>Crouch</button>
       <button className="pad jump" onPointerDown={() => { game.touch.jump = true; }} onPointerUp={() => { game.touch.jump = false; }} onPointerCancel={() => { game.touch.jump = false; }}>Jump</button>

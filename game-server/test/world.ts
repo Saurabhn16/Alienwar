@@ -5,6 +5,7 @@ import { Actor } from "../src/systems/alien/Actor";
 import { AlienAbilityService } from "../src/systems/alien/AlienAbilityService";
 import { CombatService } from "../src/systems/combat/CombatService";
 import { FireService } from "../src/systems/combat/FireService";
+import { ShardService } from "../src/systems/combat/ShardService";
 import { moveActor } from "../src/systems/movement";
 
 export const IDLE = { mx: 0, mz: 0, sprint: false, yaw: 0 };
@@ -30,8 +31,9 @@ export function createWorld() {
   const combat = new CombatService(world, state, {
     onFired: (a) => abilities.interrupt(a, "FIRED"),
     onDamaged: (a) => abilities.interrupt(a, "DAMAGED"),
-    onEliminated: (a) => abilities.stop(a),
+    onEliminated: (a) => { abilities.stop(a); shards.stop(a); },
   }, () => 0);
+  const shards = new ShardService(world, state, combat);
   const fire = new FireService(world, state, combat);
   return {
     state, world, actors, sent, abilities, combat,
@@ -47,6 +49,7 @@ export function createWorld() {
       return actor;
     },
     cast(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { abilities.use(actor, { requestId: `r${requests++}`, aim }); },
+    throwShards(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { shards.use(actor, { requestId: `r${requests++}`, aim }); },
     /** Runs whole server ticks. */
     run(ms: number, inputs = new Map<Actor, typeof IDLE & { crouch?: boolean; jump?: boolean }>()) {
       for (let left = ms; left > 1e-6; left -= TICK) {
@@ -55,6 +58,7 @@ export function createWorld() {
         for (const a of actors) if (a.alive && moveActor(a, inputs.get(a) ?? IDLE, now, dt)) abilities.interrupt(a, "SPRINTED");
         combat.tick(dt / 1000);
         fire.tick(dt);
+        shards.tick(dt);
         abilities.tick();
       }
     },

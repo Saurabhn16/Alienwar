@@ -16,6 +16,8 @@ export class PrivateSchema extends Schema {
   @view() @type("number") shield = 0;
   @view() @type("uint8") ammo = 0;
   @view() @type("number") reloadEndsAt = 0;
+  /** When crystal shards can be thrown again. */
+  @view() @type("number") shardsReadyAt = 0;
   /** The guaranteed core. Empty id means there is none. */
   @view() @type("string") personalBoxId = "";
   @view() @type("number") personalBoxX = 0;
@@ -72,8 +74,8 @@ export class BarrierSchema extends Schema {
   @type("number") endsAt = 0;
 }
 
-/** Never changes after launch: clients work out where it is from the time. */
-export class FireballSchema extends Schema {
+/** Something in flight. Never changes after launch: clients work out where it is from the time. */
+class ProjectileSchema extends Schema {
   @type("number") x = 0;
   @type("number") y = 0;
   @type("number") z = 0;
@@ -82,6 +84,9 @@ export class FireballSchema extends Schema {
   @type("number") dz = 0;
   @type("number") firedAt = 0;
 }
+
+export class FireballSchema extends ProjectileSchema {}
+export class ShardSchema extends ProjectileSchema {}
 
 /** Burning ground. */
 export class FireSchema extends Schema {
@@ -98,5 +103,6 @@ export class MatchState extends Schema {
   @type({ map: BoxSchema }) boxes = new MapSchema<BoxSchema>();
   @type({ map: BarrierSchema }) barriers = new MapSchema<BarrierSchema>();
   @type({ map: FireballSchema }) fireballs = new MapSchema<FireballSchema>();
+  @type({ map: ShardSchema }) shards = new MapSchema<ShardSchema>();
   @type({ map: FireSchema }) fires = new MapSchema<FireSchema>();
 }

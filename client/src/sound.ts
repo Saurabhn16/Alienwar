@@ -33,6 +33,11 @@ export function playBlast(volume: number) {
   burst(0.55, 0.5 * volume, 3200, 120);
   tone("sine", 130, 34, 0.3, 0.45 * volume);
 }
+/** Glass on stone. */
+export function playShard(volume: number) {
+  tone("triangle", 2600 + Math.random() * 900, 1500, 0.09, 0.1 * volume);
+  burst(0.09, 0.16 * volume, 7000, 1800, "highpass");
+}
 export const playThrow = (volume: number) => burst(0.35, 0.22 * volume, 500, 2600, "bandpass");
 /** A burst of filtered noise: shots, impacts and footfalls. */
 function burst(seconds: number, volume: number, from: number, to: number, type: BiquadFilterType = "lowpass") {

@@ -11,7 +11,7 @@ export const ALIENS = {
   TOLLGAR: { name: "Tollgar", rarity: "COMMON", summary: "Slam the ground and hurl nearby enemies back" },
   KILNBACK: { name: "Kilnback", rarity: "UNCOMMON", summary: "Hurl blue fire that bursts and leaves the ground burning" },
   XLR8: { name: "Skirr", rarity: "UNCOMMON", summary: "Dash in the direction you are moving" },
-  DIAMONDHEAD: { name: "Basaltor", rarity: "RARE", summary: "Raise a geode wall that stops shots" },
+  DIAMONDHEAD: { name: "Basaltor", rarity: "RARE", summary: "Raise a geode wall that stops shots, and hurl crystal shards" },
 } as const satisfies Record<string, { name: string; rarity: AlienRarity; summary: string }>;
 export type AlienPowerId = keyof typeof ALIENS;
 export const ALIEN_IDS = Object.keys(ALIENS) as AlienPowerId[];
@@ -34,6 +34,8 @@ export interface ServerMessages {
   "alien:ability:effect": { castId: string; kind: "PULSE" | "SHOCKWAVE"; position: Vec3; radius: number; affected: string[] };
   /** A thrown fireball going off. */
   "combat:blast": { avatarId: string; position: Vec3; radius: number; affected: string[] };
+  /** One crystal shard breaking. `victimId` is empty if it met no body. */
+  "combat:shard": { avatarId: string; position: Vec3; victimId: string };
   /** Burning ground hurt someone. */
   "combat:burn": { avatarId: string };
   "alien:ability:cancelled": { castId: string; avatarId: string };

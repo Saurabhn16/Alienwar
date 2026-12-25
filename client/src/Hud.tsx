@@ -109,7 +109,8 @@ function Ability({ game, revealing }: { game: Game; revealing: boolean }) {
   );
   const id = core.powerId as AlienPowerId, alien = ALIENS[id], color = RARITY_COLORS[alien.rarity];
   const wait = Math.ceil(Math.max(0, core.cooldownEndsAt - now) / 1000);
-  const casting = me.windupEndsAt > now, active = me.opacity < 100, ready = me.alive && core.charges > 0;
+  const throwWait = Math.ceil(Math.max(0, game.player!.own.shardsReadyAt - now) / 1000);
+  const winding = me.windupEndsAt > now, throwing = winding && performance.now() - game.threwAt < 700, casting = winding && !throwing, active = me.opacity < 100, ready = me.alive && core.charges > 0;
   const status = !me.alive ? "Offline" : active ? "Active" : casting ? "Charging" : ready ? "Ready" : `${wait}s`;
   return (
     <div className={`ability ${ready ? "ready" : ""} ${casting || active ? "live" : ""}`} style={{ "--rarity": color } as CSSProperties}>
@@ -123,6 +124,7 @@ function Ability({ game, revealing }: { game: Game; revealing: boolean }) {
         <span className="level" aria-label={`Evolution level ${core.level} of 3`}>{[1, 2, 3].map((l) => <i key={l} className={core.level >= l ? "on" : ""} />)}Level {core.level} · {core.evolutionEnergy} energy</span>
       </div>
       <div className="use"><kbd>Q</kbd><em>{status}{core.charges > 1 && ` ×${core.charges}`}</em></div>
+      {game.canThrowShards && <div className="use"><kbd>F</kbd><em>{!me.alive ? "Offline" : throwing ? "Throwing" : throwWait > 0 ? `${throwWait}s` : "Shards"}</em></div>}
     </div>
   );
 }

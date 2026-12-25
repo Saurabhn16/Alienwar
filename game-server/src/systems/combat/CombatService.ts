@@ -108,7 +108,8 @@ export class CombatService {
     for (const [id, barrier] of [...this.state.barriers.entries()]) if (now >= barrier.endsAt) this.state.barriers.delete(id);
   }
 
-  private enterCombat(actor: Actor, now: number) {
+  /** Restarts the calm that some passives wait for. */
+  enterCombat(actor: Actor, now: number) {
     actor.lastCombatAt = now;
     actor.calmShield = 0;
   }
