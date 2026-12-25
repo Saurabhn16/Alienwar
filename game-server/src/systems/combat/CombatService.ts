@@ -51,10 +51,19 @@ export class CombatService {
       shooter.lastHitAt = now;
       this.damage(victim, BLASTER.damage);
     } else if (barrierId) {
-      const barrier = this.state.barriers.get(barrierId)!;
-      barrier.health -= BLASTER.damage;
-      if (barrier.health <= 0) this.state.barriers.delete(barrierId);
+      this.damageBarrier(barrierId, BLASTER.damage);
     }
+  }
+
+  damageBarrier(id: string, amount: number): void {
+    const barrier = this.state.barriers.get(id);
+    if (!barrier) return;
+    barrier.health -= amount;
+    if (barrier.health <= 0) this.state.barriers.delete(id);
+  }
+
+  breakBarriers(centre: Vec3, radius: number): void {
+    for (const [id, b] of [...this.state.barriers.entries()]) if (Math.hypot(b.x - centre.x, b.z - centre.z) <= radius) this.state.barriers.delete(id);
   }
 
   reload(actor: Actor): void {

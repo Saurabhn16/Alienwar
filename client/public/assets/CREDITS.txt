@@ -3,7 +3,7 @@ THE LAST 16 - asset credits
 Soldier model, textures and motion capture: Microsoft Rocketbox Avatar Library
 https://github.com/microsoft/Microsoft-Rocketbox
 Changed: flags, unit patches, rank and lettering removed; retargeted, simplified and compressed.
-The four alien bodies are original sculpts that use the same skeleton and motion capture.
+The six alien bodies are original sculpts that use the same skeleton and motion capture.
 
 MIT License
 

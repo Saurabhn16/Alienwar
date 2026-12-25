@@ -23,6 +23,17 @@ export function playPulse(volume: number) {
   tone("square", 900, 60, 0.35, 0.18 * volume);
   tone("sawtooth", 2400, 200, 0.18, 0.1 * volume);
 }
+/** A bell struck underground. */
+export function playSlam(volume: number) {
+  burst(0.5, 0.5 * volume, 900, 60);
+  tone("sine", 90, 28, 0.45, 0.6 * volume);
+  tone("triangle", 233, 229, 0.9, 0.12 * volume);
+}
+export function playBlast(volume: number) {
+  burst(0.55, 0.5 * volume, 3200, 120);
+  tone("sine", 130, 34, 0.3, 0.45 * volume);
+}
+export const playThrow = (volume: number) => burst(0.35, 0.22 * volume, 500, 2600, "bandpass");
 /** A burst of filtered noise: shots, impacts and footfalls. */
 function burst(seconds: number, volume: number, from: number, to: number, type: BiquadFilterType = "lowpass") {
   if (!ctx || volume < 0.002) return;

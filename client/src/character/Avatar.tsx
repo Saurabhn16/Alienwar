@@ -167,7 +167,7 @@ class Body {
     }
     this.wasDashing = dashing;
     // The finished alien sheds a little of what it is made of. Never while cloaked: that would give the player away.
-    if (a.alive && species && morph >= 1 && a.opacity === 100 && distance < 24 && Math.random() < dt * 9) this.shed(species.spread, species.glow, x, z);
+    if (a.alive && species && morph >= 1 && a.opacity === 100 && distance < 24 && Math.random() < dt * 9) this.shed(species.motes, species.glow, x, z);
     // Jammed gear spits sparks and short arcs that crawl over the body.
     if (a.alive && a.jammedUntil > server && Math.random() < dt * 38) {
       let turn = Math.random() * Math.PI * 2, h = 0.3 + Math.random() * 1.4;
@@ -188,7 +188,12 @@ class Body {
     if (kind === 0) fx.emit({ at: at.setY(y + 1.5 + Math.random() * 0.4), count: 2, color: glow, size: 0.028, life: 0.3, speed: 1.5, gravity: 4, glow: true });
     else if (kind === 1) fx.emit({ at, count: 1, color: glow, size: 0.035, life: 1.3, push: B.set(0, 0.3, 0), speed: 0.1, glow: true, alpha: 0.7 });
     else if (kind === 2) fx.emit({ at, count: 1, color: glow, size: 0.028, life: 0.45, push: B.copy(this.velocity).multiplyScalar(-0.15), speed: 0.15, glow: true, alpha: 0.7 });
-    else fx.emit({ at, count: 1, color: glow, size: 0.045, life: 1.1, push: B.set(0, 0.22, 0), speed: 0.08, glow: true, alpha: 0.8 });
+    else if (kind === 4) {
+      // Behind the shoulders, where the chimneys are.
+      this.alien!.bone("Spine2").getWorldPosition(at);
+      const yaw = this.root.rotation.y, side = (Math.random() - 0.5) * 0.34;
+      fx.emit({ at: at.set(at.x + Math.sin(yaw) * 0.27 + Math.cos(yaw) * side, at.y + 0.42 - Math.abs(side) * 0.6, at.z + Math.cos(yaw) * 0.27 - Math.sin(yaw) * side), count: 3, color: "#2a5cff", size: 0.13, grow: -0.2, life: 0.4, push: B.set(0, 0.9, 0), speed: 0.12, glow: true, alpha: 0.6 });
+    } else fx.emit({ at, count: 1, color: glow, size: 0.045, life: 1.1, push: B.set(0, 0.22, 0), speed: 0.08, glow: true, alpha: 0.8 });
   }
   private pose = 0;
   private poseShape = GATHER;

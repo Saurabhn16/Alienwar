@@ -4,6 +4,7 @@ import type { GameWorld } from "../src/systems/alien/AbilityHandler";
 import { Actor } from "../src/systems/alien/Actor";
 import { AlienAbilityService } from "../src/systems/alien/AlienAbilityService";
 import { CombatService } from "../src/systems/combat/CombatService";
+import { FireService } from "../src/systems/combat/FireService";
 import { moveActor } from "../src/systems/movement";
 
 export const IDLE = { mx: 0, mz: 0, sprint: false, yaw: 0 };
@@ -22,6 +23,8 @@ export function createWorld() {
     sendTo: (actor, type, payload) => void sent.push({ to: actor.playerId, type, payload }),
     addBarrier: ({ health, ...wall }) =>
       void state.barriers.set(`b${state.barriers.size}`, Object.assign(new BarrierSchema(), wall, { health, maxHealth: health })),
+    breakBarriers: (centre, radius) => combat.breakBarriers(centre, radius),
+    throwFire: (caster, aim, o) => fire.launch(caster, aim, o),
   };
   const abilities = new AlienAbilityService(world);
   const combat = new CombatService(world, state, {
@@ -29,6 +32,7 @@ export function createWorld() {
     onDamaged: (a) => abilities.interrupt(a, "DAMAGED"),
     onEliminated: (a) => abilities.stop(a),
   }, () => 0);
+  const fire = new FireService(world, state, combat);
   return {
     state, world, actors, sent, abilities, combat,
     now: () => now,
@@ -50,6 +54,7 @@ export function createWorld() {
         now += dt;
         for (const a of actors) if (a.alive && moveActor(a, inputs.get(a) ?? IDLE, now, dt)) abilities.interrupt(a, "SPRINTED");
         combat.tick(dt / 1000);
+        fire.tick(dt);
         abilities.tick();
       }
     },

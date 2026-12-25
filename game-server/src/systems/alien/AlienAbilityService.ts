@@ -61,6 +61,7 @@ export class AlienAbilityService {
       }
       this.casts.delete(caster);
       caster.avatar.windupEndsAt = 0;
+      caster.windupMoveScale = 1;
       const { castId, level } = cast.ctx;
       this.cooldowns.start(caster, def.levels[level].cooldownMs, this.maxCharges(caster), now);
       sendNearby(this.world, caster.position, "alien:ability:activated", { castId, avatarId: caster.avatarId, powerId: def.id, level });
@@ -79,7 +80,7 @@ export class AlienAbilityService {
   stop(caster: Actor): void {
     this.cancel(caster);
     this.end(caster);
-    caster.dash = undefined;
+    caster.dash = caster.push = undefined;
   }
 
   private end(caster: Actor): void {
@@ -97,6 +98,7 @@ export class AlienAbilityService {
     if (!cast) return;
     this.casts.delete(caster);
     caster.avatar.windupEndsAt = 0;
+    caster.windupMoveScale = 1;
     sendNearby(this.world, caster.position, "alien:ability:cancelled", { castId: cast.ctx.castId, avatarId: caster.avatarId });
   }
 
@@ -129,6 +131,7 @@ export class AlienAbilityService {
     const endsAt = now + def.windupMs;
     this.casts.set(caster, { ctx, endsAt });
     caster.avatar.windupEndsAt = endsAt;
+    caster.windupMoveScale = handler.windupMoveScale ?? 1;
     const windup = {
       castId: ctx.castId, avatarId: caster.avatarId, powerId: def.id, endsAt,
       origin: caster.position, radius: handler.telegraphRadius(ctx.level),

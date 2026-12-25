@@ -10,6 +10,9 @@ export interface GameWorld {
   hasLineOfSight(a: Vec3, b: Vec3): boolean;
   sendTo<T extends ServerMessageType>(actor: Actor, type: T, payload: ServerMessages[T]): void;
   addBarrier(wall: Wall & { health: number; endsAt: number }): void;
+  /** Destroys every barrier standing within `radius` metres. */
+  breakBarriers(centre: Vec3, radius: number): void;
+  throwFire(caster: Actor, aim: Vec3, fire: { range: number; damage: number; fireRadius: number; fireMs: number }): void;
 }
 
 export function sendNearby<T extends ServerMessageType>(
@@ -45,6 +48,8 @@ export interface AbilityHandler {
   onActivate(ctx: CastContext): void;
   /** For abilities that stay active. `onEnd` always runs exactly once, whatever ends them. */
   durationMs?(level: AlienLevel): number;
+  /** Walking speed while winding up; 1 if not given. */
+  windupMoveScale?: number;
   endsOn?: readonly Interruption[];
   onEnd?(ctx: CastContext): void;
 }

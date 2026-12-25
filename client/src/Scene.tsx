@@ -19,7 +19,11 @@ import { City } from "./world/City";
 import { random } from "./world/builder";
 
 const BOX_COLORS = { DORMANT: "#a9d8ff", UNSTABLE: "#ff9a3c", SIGNAL: "#ffe45c" } as const;
-const PULSE_COLOR = SPECIES.FEEDBACK.glow, WALL_COLOR = SPECIES.DIAMONDHEAD.glow;
+const PULSE_COLOR = SPECIES.FEEDBACK.glow, WALL_COLOR = SPECIES.DIAMONDHEAD.glow, SLAM_COLOR = SPECIES.TOLLGAR.glow, FIRE_COLOR = SPECIES.KILNBACK.glow;
+/** Deeper than the glow, because overlapping particles add up towards white. */
+const FIRE_PARTICLE = "#1238e0";
+/** Must match the speed the server flies it at. */
+const FIREBALL_SPEED = 20;
 /** Phones get lighter graphics to stay smooth. */
 const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
@@ -158,9 +162,17 @@ function Entities({ game }: { game: Game }) {
       fx.tracer(from ? new THREE.Vector3(from.x, from.y, from.z) : new THREE.Vector3(s.from.x, s.from.y, s.from.z), s.to);
       fx.impact(s.to, s.from, s.hit);
     }
+    for (const b of game.blasts.splice(0)) {
+      const at = new THREE.Vector3(b.position.x, Math.max(0.15, b.position.y), b.position.z);
+      fx.emit({ at, count: 1, color: "#dfeaff", size: 1.6, grow: 6, life: 0.14, glow: true, alpha: 0.7 });
+      fx.emit({ at, count: 34, color: FIRE_PARTICLE, size: 0.32, grow: -0.3, life: 0.45, speed: b.radius * 2.6, drag: 3, glow: true });
+      fx.emit({ at, count: 14, color: "#e8f0ff", size: 0.05, life: 0.6, speed: 5, gravity: 8, glow: true });
+      fx.emit({ at, count: 10, color: "#3b3d45", size: 0.4, grow: 1, life: 1.1, speed: 1.2, alpha: 0.3 });
+    }
     fx.update(Math.min(dt, 0.1), camera);
     refresh([
       ...(state.avatars?.keys() ?? []), "|", ...game.boxes().map((b) => b.id), "|", ...(state.barriers?.keys() ?? []), "|",
+      ...(state.fireballs?.keys() ?? []), "|", ...(state.fires?.keys() ?? []), "|",
       ...game.telegraphs.keys(), "|", ...game.pulses.keys(), "|", ...game.reveals.keys(),
     ].join());
   });
@@ -171,6 +183,8 @@ function Entities({ game }: { game: Game }) {
       {[...(state.avatars?.keys() ?? [])].map((id) => <Avatar key={id} id={id} game={game} fx={fx} />)}
       {boxes.map((b) => <CoreBox key={b.id} box={b} fx={fx} />)}
       {[...(state.barriers?.keys() ?? [])].map((id) => <Barrier key={id} id={id} game={game} fx={fx} />)}
+      {[...(state.fireballs?.keys() ?? [])].map((id) => <Fireball key={id} id={id} game={game} fx={fx} />)}
+      {[...(state.fires?.keys() ?? [])].map((id) => <BurningGround key={id} id={id} game={game} fx={fx} />)}
       {[...game.telegraphs.values()].filter((t) => t.radius > 0).map((t) => <TelegraphRing key={t.castId} t={t} game={game} />)}
       {[...game.pulses.values()].map((p) => <PulseWave key={p.castId} p={p} fx={fx} />)}
       {[...game.reveals.values()].map((r) => <RevealGlow key={r.avatarId} r={r} game={game} />)}
@@ -339,7 +353,7 @@ function TelegraphRing({ t, game }: { t: Telegraph; game: Game }) {
       </mesh>
       <mesh ref={fill}>
         <circleGeometry args={[t.radius, 72]} />
-        <meshBasicMaterial color={PULSE_COLOR} transparent opacity={0.14} depthWrite={false} />
+        <meshBasicMaterial color={SPECIES[t.powerId].glow} transparent opacity={0.14} depthWrite={false} />
       </mesh>
     </group>
   );
@@ -350,21 +364,79 @@ const WAVE = {
   fragmentShader: "uniform float uK;uniform vec3 uColor;varying vec3 vN;varying vec3 vV;varying vec3 vP;void main(){float rim=pow(1.-abs(dot(vN,vV)),3.);float arc=pow(abs(sin(atan(vP.z,vP.x)*9.+vP.y*14.+uK*30.)),24.);gl_FragColor=vec4(uColor*2.4,(rim*.7+arc*.45)*(1.-uK));}",
 };
 function PulseWave({ p, fx }: { p: Pulse; fx: Effects }) {
-  const mesh = useRef<THREE.Mesh>(null!);
-  const uniforms = useMemo(() => ({ uK: { value: 0 }, uColor: { value: new THREE.Color(PULSE_COLOR) } }), []);
+  const mesh = useRef<THREE.Mesh>(null!), slam = p.kind === "SHOCKWAVE";
+  const uniforms = useMemo(() => ({ uK: { value: 0 }, uColor: { value: new THREE.Color(slam ? SLAM_COLOR : PULSE_COLOR) } }), [slam]);
   useFrame((_, dt) => {
     const k = Math.min(1, (performance.now() - p.bornAt) / 550), size = Math.max(0.01, p.radius * (1 - (1 - k) ** 3));
-    mesh.current.scale.setScalar(size);
+    // A slam hugs the ground and throws up the road; a pulse is a dome.
+    mesh.current.scale.set(size, slam ? Math.min(size, 0.55) : size, size);
     uniforms.uK.value = k;
+    if (slam && k < 0.8) for (let i = 0; i < dt * 260; i++) {
+      const a = Math.random() * Math.PI * 2;
+      fx.emit({ at: P.set(p.x + Math.cos(a) * size, 0.05, p.z + Math.sin(a) * size), count: 1, color: i % 3 ? "#857c70" : "#3a3634", size: i % 3 ? 0.3 : 0.09, grow: i % 3 ? 0.9 : 0, life: 0.7, push: UPWARD.clone().multiplyScalar(i % 3 ? 3 : 9), speed: 0.4, gravity: i % 3 ? 0 : 9, alpha: i % 3 ? 0.3 : 1 });
+    }
     if (k < 0.7) for (let i = 0; i < dt * 500; i++) {
       const a = Math.random() * Math.PI * 2;
-      fx.emit({ at: P.set(p.x + Math.cos(a) * size, 0.1 + Math.random() * 0.7, p.z + Math.sin(a) * size), count: 1, color: PULSE_COLOR, size: 0.07, life: 0.25, speed: 2, glow: true });
+      fx.emit({ at: P.set(p.x + Math.cos(a) * size, 0.1 + Math.random() * 0.7, p.z + Math.sin(a) * size), count: 1, color: slam ? SLAM_COLOR : PULSE_COLOR, size: 0.07, life: 0.25, speed: 2, glow: true });
     }
   });
   return (
     <mesh ref={mesh} position={[p.x, 0, p.z]}>
       <sphereGeometry args={[1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2]} />
       <shaderMaterial args={[{ ...WAVE, uniforms }]} transparent side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
+    </mesh>
+  );
+}
+
+/** A thrown fireball. Its path is fixed at launch, so the time alone says where it is. */
+function Fireball({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const mesh = useRef<THREE.Mesh>(null!);
+  useFrame((_, dt) => {
+    const b = game.room.state.fireballs.get(id);
+    if (!b) return;
+    const run = Math.max(0, (game.serverNow() - b.firedAt) / 1000) * FIREBALL_SPEED;
+    const at = mesh.current.position.set(b.x + b.dx * run, Math.max(0.1, b.y + b.dy * run), b.z + b.dz * run);
+    mesh.current.rotation.set(run * 2, run * 3, 0);
+    for (let i = 0; i < Math.min(6, dt * 150); i++)
+      fx.emit({ at: P.set(at.x - b.dx * Math.random() * 0.4, at.y - b.dy * Math.random() * 0.4, at.z - b.dz * Math.random() * 0.4), count: 1, color: FIRE_PARTICLE, size: 0.26, grow: -0.4, life: 0.4, speed: 0.5, glow: true, alpha: 0.55 });
+  });
+  return (
+    <mesh ref={mesh}>
+      <icosahedronGeometry args={[0.17, 1]} />
+      <meshBasicMaterial color={[0.9, 1.7, 5]} />
+    </mesh>
+  );
+}
+
+const FLAME = {
+  vertexShader: "varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  fragmentShader: `uniform float uT,uK,uR;uniform vec3 uColor;varying vec2 vP;
+    float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    void main(){float r=length(vP);vec2 q=vP*uR*2.2;float f=n(q+vec2(0,uT*1.6))*.6+n(q*2.3-vec2(uT*2.1,0))*.4;
+    float body=smoothstep(.38,.75,f)*(1.-smoothstep(.72,1.,r)),edge=smoothstep(.9,.96,r)*(1.-smoothstep(.97,1.,r));
+    gl_FragColor=vec4(mix(uColor*vec3(.35,.7,1.5),vec3(.5,1.1,2.4),smoothstep(.62,.85,f)),(body*.8+edge*.8+.1)*uK);}`,
+};
+/** Flames on the road. The bright rim is the exact edge of the danger. */
+function BurningGround({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const f = game.room.state.fires.get(id);
+  const uniforms = useMemo(() => ({ uT: { value: 0 }, uK: { value: 0 }, uR: { value: f?.radius ?? 2 }, uColor: { value: new THREE.Color(FIRE_COLOR) } }), [f]);
+  useFrame((_, dt) => {
+    const live = game.room.state.fires.get(id);
+    if (!live) return;
+    const left = (live.endsAt - game.serverNow()) / 1000;
+    uniforms.uT.value += dt;
+    uniforms.uK.value = Math.min(1, uniforms.uK.value + dt * 6, Math.max(0, left / 0.4));
+    if (left > 0.2) for (let n = Math.floor(dt * 24 * live.radius + Math.random()); n > 0; n--) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * live.radius * 0.95;
+      fx.emit({ at: P.set(live.x + Math.cos(a) * r, 0.08, live.z + Math.sin(a) * r), count: 1, color: FIRE_PARTICLE, size: 0.42, grow: -0.5, life: 0.7, push: UPWARD.clone().multiplyScalar(5), speed: 0.2, glow: true, alpha: 0.8 });
+    }
+  });
+  if (!f) return null;
+  return (
+    <mesh position={[f.x, 0.05, f.z]} rotation-x={-Math.PI / 2} scale={f.radius}>
+      <circleGeometry args={[1, 64]} />
+      <shaderMaterial args={[{ ...FLAME, uniforms }]} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
     </mesh>
   );
 }
@@ -449,6 +521,14 @@ function Controls({ game }: { game: Game }) {
       canvas.removeEventListener("contextmenu", noMenu);
     };
   }, [game, gl]);
+
+  useEffect(() => {
+    game.crosshairAim = () => {
+      const me = game.me!, eye = me.y + (me.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT), to = crosshairTarget(game, camera, view.current.free);
+      return { x: to.x - me.x, y: to.y - eye, z: to.z - me.z };
+    };
+    return () => { game.crosshairAim = undefined; };
+  }, [game, camera]);
 
   useFrame((_, frame) => {
     const me = game.me, dt = Math.min(frame, 0.1);

@@ -11,6 +11,8 @@ const P={
  arcmantle:{thigh:.95,calf:.94,spine:1.02,neck:.62,up:1.04,fore:1.14,clav:1.5,hip:1.2,hand:1.3},
  hollowmere:{thigh:1.12,calf:1.14,spine:1.05,neck:1.25,up:1.1,fore:1.2,clav:.95,hip:.8,hand:1.3},
  skirr:{thigh:1.06,calf:1.2,spine:.92,neck:1.15,up:.94,fore:1.05,clav:.9,hip:.95,hand:.95},
+ tollgar:{thigh:.92,calf:.9,spine:1.08,neck:.6,up:1.08,fore:1.12,clav:1.7,hip:1.3,hand:1.35},
+ kilnback:{thigh:.8,calf:.8,spine:.95,neck:.7,up:.98,fore:1.02,clav:1.35,hip:1.35,hand:1.2},
  basaltor:{thigh:.95,calf:.88,spine:1.1,neck:.45,up:1.12,fore:1.15,clav:1.75,hip:1.45,hand:1.5},
 }[NAME];
 const mul=(n,k)=>{const t=nodes["Bip01 "+n].getTranslation();nodes["Bip01 "+n].setTranslation(t.map(v=>v*k))};
@@ -159,6 +161,61 @@ basaltor(){
  for(const [x,y,dx,dy,l,r] of [[.02,.09,.3,.5,.12,.024],[-.02,.05,-.5,.2,.1,.022],[.015,.0,.45,-.1,.13,.028],[-.025,-.04,-.4,-.3,.11,.022],[.0,-.085,.15,-.6,.1,.02],[-.01,.02,-.1,.1,.1,.026]]){paint(geo,.75,1,1,0);crystal("Spine2",at(s2,x,y,.195),V(dx,dy,.9),l,r)}
  paint(rock,0,0,.2,.6);hands(.036);
 }};
+Object.assign(D,{
+/** Siege ram: sage hide, curled horns, and bronze bells over both forearms that ring with teal light. */
+tollgar(){
+ const hide="#4a5a40",dark="#1d2420",bronze="#8f6a2f",horn="#cbb88e",glow="#3fe8c8";
+ paint(hide,0,0,.25,.5);legs(.14,.1,.075,.065);ell("Pelvis",hip,[.19,.14,.15]);ell("Spine",at(s0,0,.02,0),[.19,.17,.155]);ell("Spine1",at(s1,0,.03,-.01),[.25,.18,.195]);ell("Spine2",at(s2,0,.05,-.03),[.35,.2,.225]);
+ paint(dark,0,0,.25,.4);ell("Spine2",at(s2,0,.14,-.13),[.27,.13,.14]);ell("Spine",at(s0,0,.03,.09),[.12,.17,.075]);
+ // Heavy lowered head: broad brow plate, long blunt muzzle
+ paint(hide,0,0,.25,0);cap("Neck",nk,at(hd,0,.02,.05),.14,.115);ell("Head",at(hd,0,.07,.06),[.105,.1,.13]);cap("Head",at(hd,0,.05,.12),at(hd,0,-.01,.215),.075,.058);paint(bronze,0,1,.85,0);facet("Head",at(hd,0,.068,.2),[.045,.022,.095],[.5,0,0]);ring("Head",at(hd,0,-.045,.268),V(1,0,.2).normalize(),.026,.007);
+ paint(bronze,0,1,.85,0);facet("Head",at(hd,0,.15,.125),[.085,.1,.03],[-.75,0,0]);
+ both((s,sg,j)=>{const a=j("UpperArm"),e=j("Forearm"),h=j("Hand"),k=j("Calf"),f=j("Foot"),th=j("Thigh"),ax=h.clone().sub(e).normalize();
+  paint(hide,0,0,.25,.9);ell("Spine2",at(s2,sg*.16,.03,.1),[.155,.115,.09],[0,0,sg*-.2]);cap(s+" Clavicle",at(nk,sg*.07,-.05,-.01),a,.13,.14);ell(s+" UpperArm",a,[.155,.15,.155]);cap(s+" UpperArm",a,e,.112,.092);ell(s+" UpperArm",mix(a,e,.5).add(V(0,0,.055)),[.08,.11,.07]);cap(s+" Forearm",e,h,.1,.085);
+  // Horns: one and a quarter turns, ridged
+  const N=15,P=i=>{const u=i/N,t=u*6.6,r=.125-.045*u;return at(hd,sg*(.075+.15*u),.05+Math.cos(t)*r,-.02-Math.sin(t)*r)};
+  paint(horn,0,1,.45,0);for(let i=0;i<N;i++)cap("Head",P(i),P(i+1),.056*(1-i/N*.8),.056*(1-(i+1)/N*.8));
+  paint(dark,0,1,.4,0);for(let i=1;i<N-3;i++)ring("Head",P(i),P(i+1).sub(P(i-1)).normalize(),.0565*(1-i/N*.8),.006);
+  // The bells
+  const bell=(t0,t1,r0,r1)=>{const p=mix(e,h,t0),q=mix(e,h,t1),l=p.distanceTo(q);for(const inner of [0,1]){const k=inner*.012,g=new T.CylinderGeometry(r1-k,r0-k,l,10,1,true).toNonIndexed();if(inner){for(const A of [g.attributes.position])for(let i=0;i<A.count;i+=3){const b=[A.getX(i+1),A.getY(i+1),A.getZ(i+1)];A.setXYZ(i+1,A.getX(i+2),A.getY(i+2),A.getZ(i+2));A.setXYZ(i+2,...b)}g.computeVertexNormals()}solid(s+" Forearm",g,new T.Matrix4().compose(mix(p,q,.5),new T.Quaternion().setFromUnitVectors(V(0,1,0),ax),V(1,1,1)))}};
+  paint(bronze,0,1,.85,0);bell(.02,.14,.095,.14);bell(.14,.62,.14,.15);bell(.62,.92,.15,.195);for(const [t,r] of [[.14,.142],[.62,.152],[.93,.194]])ring(s+" Forearm",mix(e,h,t),ax,r,.014);
+  paint(glow,.8,1);for(const [t,r] of [[.3,.145],[.46,.148]])ring(s+" Forearm",mix(e,h,t),ax,r,.0075);ring(s+" Forearm",mix(e,h,.9),ax,.165,.012);
+  paint(bronze,0,1,.85,0);facet(s+" UpperArm",at(a,sg*.05,.1,-.005),[.17,.045,.17],[0,0,sg*-.4]);facet(s+" UpperArm",at(a,sg*.115,.02,0),[.13,.04,.145],[0,0,sg*-.95]);
+  facet("Spine2",at(s2,sg*.13,.09,.165),[.14,.06,.035],[-.4,sg*.4,sg*-.3]);facet("Spine2",at(s2,sg*.1,-.03,.205),[.09,.075,.03],[0,sg*.35,sg*-.15]);facet("Spine1",at(s1,sg*.075,.0,.19),[.07,.06,.028],[.05,sg*.35,0]);facet(s+" Thigh",mix(th,k,.45).add(V(sg*.125,0,.02)),[.03,.17,.1],[0,0,sg*.08]);
+  facet(s+" Calf",at(k,0,.01,.1),[.08,.09,.045]);facet(s+" Calf",mix(k,f,.5).add(V(0,0,.082)),[.065,.15,.035]);facet("Pelvis",at(hip,sg*.13,-.03,.1),[.07,.12,.035],[0,sg*.6,sg*.15]);
+  paint(dark,0,1,.5,0);facet(s+" Foot",at(f,0,-.045,.09),[.075,.04,.12]);
+  paint(glow,1,1);ell("Head",at(hd,sg*.075,.085,.15),[.012,.012,.022],[0,sg*.5,sg*-.3])});
+ // Spine ridge
+ paint(bronze,0,1,.85,0);for(const [b,c,y,z] of [["Spine2",s2,.17,-.24],["Spine2",s2,.05,-.25],["Spine1",s1,.03,-.2],["Spine",s0,.02,-.15]])facet(b,at(c,0,y,z),[.085,.07,.04],[.25,0,0]);
+ paint(dark,0,0,.25,.3);hands(.03);
+},
+/** Walking kiln: soot-black skin under glazed white tiles, chimney pots along the back, blue fire within. */
+kilnback(){
+ const soot="#1c1d24",tile="#dfe3e2",cobalt="#27457f",clay="#6d5c50",glow="#4f8dff";
+ paint(soot,0,0,.35,.8);legs(.125,.095,.075,.07);ell("Pelvis",hip,[.21,.15,.18]);ell("Spine",at(s0,0,.02,.01),[.23,.18,.2]);ell("Spine1",at(s1,0,.03,0),[.26,.18,.21]);ell("Spine2",at(s2,0,.04,-.01),[.29,.17,.2]);
+ cap("Neck",at(nk,0,-.02,0),at(hd,0,.03,.05),.13,.125);
+ // Broad flat newt's head, with a stove-door mouth
+ ell("Head",at(hd,0,.065,.1),[.165,.075,.16]);ell("Head",at(hd,0,.02,.13),[.15,.05,.14]);
+ paint(tile,0,1,.95,0);facet("Head",at(hd,0,.125,.09),[.14,.025,.15],[.12,0,0]);paint(cobalt,0,1,.95,0);facet("Head",at(hd,0,.148,.07),[.055,.018,.1],[.12,0,0]);
+ // Long tail, tiled above
+ const tl=[at(hip,0,.0,-.12),at(hip,0,-.12,-.32),at(hip,0,-.3,-.5),at(hip,0,-.42,-.72)];paint(soot,0,0,.35,1);cap("Pelvis",tl[0],tl[1],.12,.085);cap("Pelvis",tl[1],tl[2],.085,.055);cap("Pelvis",tl[2],tl[3],.055,.018);
+ [[.0,0,.11],[.55,0,.095],[.1,1,.08],[.6,1,.065],[.15,2,.05]].forEach(([t,i,r],n)=>{paint(n%2?cobalt:tile,0,1,.95,0);facet("Pelvis",mix(tl[i],tl[i+1],t).add(V(0,r*.75,-r*.35)),[r,r*.25,r*.95],[-.6,0,0])});
+ both((s,sg,j)=>{const a=j("UpperArm"),e=j("Forearm"),h=j("Hand"),k=j("Calf"),f=j("Foot"),th=j("Thigh");
+  paint(soot,0,0,.35,1);cap(s+" Clavicle",at(nk,sg*.06,-.05,0),a,.11,.115);ell(s+" UpperArm",a,[.12,.12,.12]);cap(s+" UpperArm",a,e,.088,.075);cap(s+" Forearm",e,h,.088,.068);
+  paint(tile,0,1,.95,0);for(let i=0;i<3;i++){paint(i===1?cobalt:tile,0,1,.95,0);facet(s+" UpperArm",at(a,sg*(.03+i*.035),.09-i*.055,0),[.125-i*.01,.03,.14-i*.015],[0,0,sg*(-.35-i*.3)])}
+  paint(tile,0,1,.95,0);facet(s+" Forearm",mix(e,h,.4).add(V(sg*.03,.065,0)),[.16,.028,.085],[0,0,sg*-.75]);facet(s+" Thigh",mix(th,k,.45).add(V(sg*.105,0,.03)),[.028,.15,.095]);facet(s+" Calf",mix(k,f,.35).add(V(0,0,.09)),[.07,.14,.03]);paint(cobalt,0,1,.95,0);facet(s+" Calf",at(k,0,.02,.1),[.065,.07,.035]);
+  // Tiles lapping round the ribs, open at the belly
+  for(let r=0;r<3;r++)for(let c=0;c<2;c++){const q=.95+c*.75;paint((r+c)%2?cobalt:tile,0,1,.95,0);const o=[s2,s1,s0][r],w=[.28,.255,.23][r],d=[.2,.21,.2][r];facet(["Spine2","Spine1","Spine"][r],at(o,sg*Math.sin(q)*w,.03,Math.cos(q)*d),[.085,.085,.026],[0,sg*q,0])}
+  paint(glow,1,1);ell("Head",at(hd,sg*.125,.09,.17),[.02,.013,.026],[0,sg*.6,0]);for(let i=0;i<3;i++)ell("Head",at(hd,sg*(.022+i*.04),.035-i*.002,.262-i*i*.007),[.008,.02,.012]);
+  paint(clay,0,1,.4,0);cap("Spine",at(s0,sg*.095,-.06,.175),at(s1,sg*.095,.07,.185),.016,.016)});
+ // Firebox grate in the belly
+ paint(glow,1,1);for(let i=0;i<4;i++)ell("Spine",at(s0,0,-.03+i*.045,.205),[.075,.011,.014]);
+ // Three chimney pots, each with fire standing in it
+ for(const [x,y,z,l,r] of [[0,.12,-.14,.34,.075],[.14,.08,-.13,.24,.06],[-.14,.08,-.13,.27,.06]]){const a=at(s2,x,y,z),d=V(x*1.1,1,-.42).normalize(),q=new T.Quaternion().setFromUnitVectors(V(0,1,0),d),put=(t,g)=>solid("Spine2",g,new T.Matrix4().compose(a.clone().addScaledVector(d,t),q,V(1,1,1)));
+  paint(clay,0,1,.5,0);put(l*.4,new T.CylinderGeometry(r*.82,r*1.1,l*.8,10,1,true));paint(tile,0,1,.95,0);ring("Spine2",a.clone().addScaledVector(d,l*.3),d,r*1.05,.013);paint(cobalt,0,1,.95,0);ring("Spine2",a.clone().addScaledVector(d,l*.55),d,r*.96,.011);paint(tile,0,1,.95,0);ring("Spine2",a.clone().addScaledVector(d,l*.8),d,r*.92,.02);
+  paint(glow,1,1);crystal("Spine2",a.clone().addScaledVector(d,l*.6),d,l*.62,r*.6)}
+ paint(soot,0,0,.35,.6);hands(.024);
+}});
 const torso=(w,d,k=1)=>both((s,sg,j)=>{const a=j("UpperArm"),e=j("Forearm");ell("Spine2",at(s2,sg*w*.42,.045,d),[w*.42,.075*k,.05],[0,0,sg*-.25]);ell("Spine2",at(s2,sg*w*.5,.02,-d*.85),[w*.36,.13,.05]);for(let i=0;i<3;i++)ell(i?"Spine1":"Spine",at(s0,sg*w*.2,.04+i*.075,d*.93),[w*.17,.034,.035]);
  ell(s+" UpperArm",mix(a,e,.55).add(V(0,0,w*.18)),[w*.2,.085,w*.2]);ell(s+" UpperArm",mix(a,e,.5).add(V(0,0,-w*.18)),[w*.19,.1,w*.19])});
 D[NAME]();
@@ -182,11 +239,12 @@ for(let z=1;z<n[2]-1;z++)for(let y=1;y<n[1]-1;y++)for(let x=1;x<n[0]-1;x++){cons
 const H=(x,y,z,s)=>{const v=Math.sin(x*127.1+y*311.7+z*74.7+s*19.3)*43758.5453;return v-Math.floor(v)};
 const cells=(p,c)=>{const x=p.x/c,y=p.y/c,z=p.z/c,X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);let a=9,b=9,h=0;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const u=X+i,v=Y+j,w=Z+k,d=Math.hypot(u+H(u,v,w,0)-x,v+H(u,v,w,1)-y,w+H(u,v,w,2)-z);if(d<a){b=a;a=d;h=H(u,v,w,3)}else if(d<b)b=d}return[b-a,h]};
 const vn=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),f=t=>t*t*(3-2*t),a=f(x-X),b=f(y-Y),c=f(z-Z);let r=0;for(let i=0;i<8;i++){const I=i&1,J=i>>1&1,L=i>>2;r+=H(X+I,Y+J,Z+L,5)*(I?a:1-a)*(J?b:1-b)*(L?c:1-c)}return r};
-const relief={arcmantle:p=>{const[e]=cells(p,.036);return -.0042*Math.min(1,e*2.6)+.002},hollowmere:p=>.0022*Math.sin(p.y*170+vn(p.x*20,p.y*9,p.z*20)*5),skirr:p=>.0016*(vn(p.x*60,p.y*22,p.z*60)-.5)*2,basaltor:p=>{const[e,h]=cells(p,.085);return .013*Math.exp(-e*9)-.009*h}}[NAME];
+const relief={arcmantle:p=>{const[e]=cells(p,.036);return -.0042*Math.min(1,e*2.6)+.002},hollowmere:p=>.0022*Math.sin(p.y*170+vn(p.x*20,p.y*9,p.z*20)*5),skirr:p=>.0016*(vn(p.x*60,p.y*22,p.z*60)-.5)*2,tollgar:p=>.003*(vn(p.x*26,p.y*14,p.z*26)-.5)*2,kilnback:p=>.0022*(vn(p.x*30,p.y*30,p.z*30)-.5)*2,basaltor:p=>{const[e,h]=cells(p,.085);return .013*Math.exp(-e*9)-.009*h}}[NAME];
 /** Painted markings, multiplied into the base colour. */
 const marks={arcmantle:p=>{const[e,h]=cells(p,.036);return(.55+.45*Math.min(1,e*3))*(.8+.4*h)*(.75+.5*vn(p.x*7,p.y*7,p.z*7))},
  hollowmere:p=>.55+.9*vn(p.x*11,p.y*6,p.z*11)**2*1.6,
  skirr:(p,b)=>{const limb=/Thigh|Calf|UpperArm|Forearm|Spine|Pelvis/.test(b),back=Math.max(0,Math.min(1,.62-p.z*4)),w=Math.sin(p.y*(/Arm|arm/.test(b)?95:72)+Math.abs(p.x)*22+vn(p.x*9,p.y*6,p.z*9)*4.5);return(limb&&w>.38?1-.82*Math.min(1,(w-.38)*6)*(/Spine|Pelvis/.test(b)?back:1):1)*(.8+.4*vn(p.x*25,p.y*25,p.z*25))*(/Calf|Foot|Toe/.test(b)?.1+.9*Math.max(0,Math.min(1,(p.y-.2)/.32)):/Forearm|Hand|Finger/.test(b)?.25:1)},
+ tollgar:p=>(p.y<.45?.35+.65*Math.max(0,(p.y-.15)/.3):1)*(p.z<-.05?.6:1)*(.6+.6*vn(p.x*8,p.y*6,p.z*8))*(.75+.4*vn(p.x*34,p.y*17,p.z*34)),kilnback:p=>.6+.7*vn(p.x*12,p.y*12,p.z*12),
  basaltor:p=>{const[e,h]=cells(p,.085);return(.35+.65*Math.min(1,e*4))*(.7+.65*h)}}[NAME];
 // exact field for projection, normals, colour and weights
 const exact=p=>{let a=0,b=0;for(const r of prims){if(p.x<r.lo.x-PAD||p.x>r.hi.x+PAD||p.y<r.lo.y-PAD||p.y>r.hi.y+PAD||p.z<r.lo.z-PAD||p.z>r.hi.z+PAD)continue;const e=Math.exp(-K[r.layer]*Math.max(-.12,r.f(p)));r.layer?b+=e:a+=e}return Math.min(a>1e-12?-Math.log(a)/K[0]:.1,b>1e-12?-Math.log(b)/K[1]:.1,.1)};

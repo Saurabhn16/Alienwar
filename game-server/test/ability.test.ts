@@ -18,6 +18,8 @@ function setup(opts: { level?: AlienLevel; blocked?: boolean } = {}) {
     actors: () => actors,
     hasLineOfSight: () => !opts.blocked,
     addBarrier: () => {},
+    breakBarriers: () => {},
+    throwFire: () => {},
     sendTo: (actor, type, payload) => void sent.push({ to: actor.playerId, type, payload, at: now }),
   });
   const add = (id: string, x: number) => {

@@ -4,12 +4,13 @@ import {
   type ServerMessages, type ServerMessageType, type Vec3,
 } from "@last16/shared";
 import type { MatchState } from "../../game-server/src/state/MatchState";
-import { playHit, playPulse, playReveal, playShot, playWindup } from "./sound";
+import { playBlast, playHit, playPulse, playReveal, playShot, playSlam, playThrow, playWindup } from "./sound";
 
-export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number }
-export interface Pulse { castId: string; x: number; z: number; radius: number; bornAt: number }
+export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number; powerId: AlienPowerId }
+export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE"; x: number; z: number; radius: number; bornAt: number }
 
 export interface Shot { avatarId: string; from: Vec3; to: Vec3; hit: boolean }
+export interface Blast { position: Vec3; radius: number }
 export interface Reveal { avatarId: string; powerId: AlienPowerId; rarity: AlienRarity; startedAt: number; endsAt: number }
 export interface NearbyBox { id: string; kind: BoxType; x: number; z: number; personal: boolean }
 
@@ -29,6 +30,10 @@ export class Game {
   readonly pulses = new Map<string, Pulse>();
   /** Shots reported since the last frame. The scene draws and clears them. */
   readonly shots: Shot[] = [];
+  /** Fireballs that went off since the last frame. */
+  readonly blasts: Blast[] = [];
+  /** Set by the scene: the direction from the player's eyes to the crosshair. */
+  crosshairAim?: () => Vec3;
   /** Page time in seconds of the last shot and last wound, by avatar. For animation only. */
   readonly firedAt = new Map<string, number>();
   readonly hurtAt = new Map<string, number>();
@@ -69,16 +74,35 @@ export class Game {
       joined.onMessage(type as any, (payload: any) => game && handle(game, payload));
     on("alien:ability:windup", (g, m) => {
       if (g.telegraphs.has(m.castId)) return;
-      g.telegraphs.set(m.castId, { castId: m.castId, avatarId: m.avatarId, startsAt: g.serverNow(), endsAt: m.endsAt, radius: m.radius });
+      g.telegraphs.set(m.castId, { castId: m.castId, avatarId: m.avatarId, startsAt: g.serverNow(), endsAt: m.endsAt, radius: m.radius, powerId: m.powerId });
       playWindup((m.endsAt - g.serverNow()) / 1000, g.volumeAt(m.origin));
     });
     on("alien:ability:cancelled", (g, m) => g.telegraphs.delete(m.castId));
-    on("alien:ability:activated", (g, m) => g.telegraphs.delete(m.castId));
+    on("alien:ability:activated", (g, m) => {
+      g.telegraphs.delete(m.castId);
+      const at = g.room.state.avatars.get(m.avatarId);
+      if (m.powerId === "KILNBACK" && at) playThrow(g.volumeAt(at));
+    });
+    on("combat:blast", (g, m) => {
+      const now = performance.now() / 1000;
+      if (g.blasts.length < 16) g.blasts.push(m);
+      for (const id of m.affected) g.hurtAt.set(id, now);
+      playBlast(g.volumeAt(m.position));
+      if (m.avatarId === g.avatarId && m.affected.length) {
+        g.hitAt = performance.now();
+        playHit();
+      }
+    });
+    on("combat:burn", (g, m) => {
+      g.hurtAt.set(m.avatarId, performance.now() / 1000);
+      if (m.avatarId === g.avatarId) g.say("Burning! Get off the flames");
+    });
     on("alien:ability:effect", (g, m) => {
-      g.pulses.set(m.castId, { castId: m.castId, x: m.position.x, z: m.position.z, radius: m.radius, bornAt: performance.now() });
+      g.pulses.set(m.castId, { castId: m.castId, kind: m.kind, x: m.position.x, z: m.position.z, radius: m.radius, bornAt: performance.now() });
       setTimeout(() => g.pulses.delete(m.castId), PULSE_MS);
-      playPulse(g.volumeAt(m.position));
-      if (m.affected.includes(g.avatarId)) g.say("Jammed! Minimap offline");
+      const slam = m.kind === "SHOCKWAVE";
+      (slam ? playSlam : playPulse)(g.volumeAt(m.position));
+      if (m.affected.includes(g.avatarId)) g.say(slam ? "Knocked back!" : "Jammed! Minimap offline");
     });
     const reveal = (g: Game, avatarId: string, m: { powerId: AlienPowerId; rarity: AlienRarity; revealMs: number }) => {
       const now = performance.now(), at = g.room.state.avatars.get(avatarId);
@@ -145,7 +169,8 @@ export class Game {
   /** `direction` is the way the player is moving, used by dashes. */
   castAbility(direction?: { x: number; z: number }) {
     const dash = this.player?.core?.powerId === "XLR8" && direction && (direction.x || direction.z);
-    const aim = dash ? { ...direction, y: 0 } : { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) };
+    const thrown = this.player?.core?.powerId === "KILNBACK" && this.crosshairAim?.();
+    const aim = dash ? { ...direction, y: 0 } : thrown ? thrown : { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) };
     this.room.send("alien:ability:use", { requestId: this.requestId(), aim });
   }
 

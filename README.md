@@ -1,11 +1,13 @@
 # Alienwar
 
-THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Milestones 1 to 3: open a core to awaken one of four aliens.
+THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Milestones 1 to 3: open a core to awaken one of six aliens.
 
 | On screen | ID in the code | Power |
 |---|---|---|
 | Arcmantle | `FEEDBACK` | pulse |
 | Hollowmere | `GHOSTFREAK` | cloak |
+| Tollgar | `TOLLGAR` | ground slam that throws enemies back |
+| Kilnback | `KILNBACK` | fireball that leaves burning ground |
 | Skirr | `XLR8` | dash |
 | Basaltor | `DIAMONDHEAD` | wall |
 

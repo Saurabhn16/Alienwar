@@ -27,7 +27,7 @@ The design document leaves these open or contradicts itself. This spec builds on
 
 ## 2. Assumed combat baseline
 
-**Names:** powers use the Ben 10 alien names, by decision of the project owner. This replaces the original-names rule in the design document. IDs use underscores (`BIG_CHILL`, `ALIEN_X`); display text uses the normal name ("Big Chill"). Since the graphics overhaul the four built powers appear on screen under original names (Arcmantle, Hollowmere, Skirr, Basaltor), because their models are original; the IDs are unchanged. The names are set in `shared/src/alien.ts`.
+**Names:** powers use the Ben 10 alien names, by decision of the project owner. This replaces the original-names rule in the design document. IDs use underscores (`BIG_CHILL`, `ALIEN_X`); display text uses the normal name ("Big Chill"). Since the graphics overhaul the four built powers appear on screen under original names (Arcmantle, Hollowmere, Skirr, Basaltor), because their models are original; the IDs are unchanged. Powers built since then (TOLLGAR, KILNBACK) use original names for their IDs too. The names are set in `shared/src/alien.ts`.
 
 No game code existed when this was written. If the real game differs, scale the values in section 5.
 
@@ -44,8 +44,8 @@ No game code existed when this was written. If the real game differs, scale the 
 
 | Rarity | Dormant | Unstable | Signal | Powers (equal chance within rarity) |
 |---|---:|---:|---:|---|
-| Common | 35 | 15 | 0 | FEEDBACK, GHOSTFREAK, HUMUNGOUSAUR |
-| Uncommon | 28 | 25 | 10 | HEATBLAST, XLR8, LODESTAR |
+| Common | 35 | 15 | 0 | FEEDBACK, GHOSTFREAK, TOLLGAR |
+| Uncommon | 28 | 25 | 10 | KILNBACK, XLR8, LODESTAR |
 | Rare | 20 | 32 | 35 | DIAMONDHEAD, GRAVATTACK |
 | Epic | 11 | 18 | 33 | BIG CHILL |
 | Legendary | 5 | 8 | 18 | CLOCKWORK |
@@ -54,7 +54,7 @@ No game code existed when this was written. If the real game differs, scale the 
 
 With 16 standard rolls, about 15% of matches contain at least one Mythic. Duplicate powers are allowed.
 
-**MVP roster:** while only some powers are enabled, drop rarities with no enabled power and renormalise the rest by weight. With FEEDBACK, GHOSTFREAK, XLR8 and DIAMONDHEAD, the Dormant weights become 35 / 28 / 20 out of 83.
+**MVP roster:** while only some powers are enabled, drop rarities with no enabled power and renormalise the rest by weight. With FEEDBACK, GHOSTFREAK, TOLLGAR, KILNBACK, XLR8 and DIAMONDHEAD, the Dormant weights become 35 / 28 / 20 out of 83.
 
 ### 3.2 Spawns
 
@@ -91,7 +91,7 @@ Boxes spawn at least 9 m from player spawns and 18 m from each other, and Unstab
 export type AlienRarity = "COMMON" | "UNCOMMON" | "RARE" | "EPIC" | "LEGENDARY" | "MYTHIC";
 // Names, rarity and display text live in one shared table, `ALIENS`. The full planned roster:
 export type AlienPowerId =
-  | "FEEDBACK" | "GHOSTFREAK" | "HUMUNGOUSAUR" | "HEATBLAST" | "XLR8" | "LODESTAR"
+  | "FEEDBACK" | "GHOSTFREAK" | "TOLLGAR" | "KILNBACK" | "XLR8" | "LODESTAR"
   | "DIAMONDHEAD" | "GRAVATTACK" | "BIG_CHILL" | "CLOCKWORK" | "ALIEN_X";
 export type AlienLevel = 1 | 2 | 3;
 export type BoxType = "DORMANT" | "UNSTABLE" | "SIGNAL";
@@ -126,21 +126,23 @@ export interface AlienPowerDefinition<P extends object = Record<string, number>>
 |---|---|---|---|
 | 0.4 s | 4 / 5 / 6.5 s | 30 / 25 / 25% | 32 / 30 / 28 s |
 
-### HUMUNGOUSAUR (Common, disruption)
+### TOLLGAR (Common, disruption)
 - **Passive:** 40% less knockback.
 - **Active:** ground shockwave. Affects grounded enemies only. Caster moves at 30% speed during windup. No damage.
 
-| Windup | Radius | Push | Breaks weak cover | Cooldown |
+A push lasts 0.3 s and stops at walls. Jumping as it lands avoids it.
+
+| Windup | Radius | Push | Breaks barriers | Cooldown |
 |---|---|---|---|---|
 | 1.0 s | 6 / 7 / 7.5 m | 4 / 5 / 5 m | no / no / yes | 36 / 34 / 32 s |
 
-### HEATBLAST (Uncommon, area control)
-- **Passive:** 30% less damage from environmental heat.
-- **Active:** aimed plasma projectile, 20 m/s, visible trail, blocked by cover. The only power that deals damage.
+### KILNBACK (Uncommon, area control)
+- **Passive:** 30% less damage from burning ground.
+- **Active:** aimed plasma projectile, 20 m/s, visible trail, blocked by cover and barriers. Leaves burning ground at every level. Overlapping fires do not add up, jumping clears the flames, and the caster is never hurt. The only power that deals damage.
 
 | Windup | Range | Impact damage | Splash | Ground field | Cooldown |
 |---|---|---|---|---|---|
-| 0.5 s | 12 / 13 / 13 m | 30 / 35 / 35 | 2 m | – / – / 3 m, 4 s, 5 dmg/s | 45 / 43 / 42 s |
+| 0.5 s | 12 / 13 / 13 m | 30 / 35 / 35 | 2 m | 2 m, 3 s / 2.5 m, 3 s / 3 m, 4 s; 5 dmg/s | 45 / 43 / 42 s |
 
 ### XLR8 (Uncommon, mobility)
 - **Passive:** sprint recovers 15% faster.
@@ -455,7 +457,7 @@ Built early because Milestones 2 and 3 depend on it: a basic blaster (18 damage,
 | 2 | Boxes, rolls, reveal, personal cores | R1–R3, B1–B6 |
 | 3 | GHOSTFREAK, XLR8, DIAMONDHEAD, global caps | A4 for all four, A5 |
 | 4 | Energy ledger, cradles, levels, fragments | E1–E4, C3 |
-| 5 | GRAVATTACK, BIG CHILL, HEATBLAST, HUMUNGOUSAUR, LODESTAR, CLOCKWORK, ALIEN X | A1, A4, A6, A7 |
+| 5 | GRAVATTACK, BIG CHILL, LODESTAR, CLOCKWORK, ALIEN X | A1, A4, A6, A7 |
 | 6 | World events and Alien Surge | C2 and event logs |
 | 7 | Four-round tournament and persistence | E5, T1, T2 |
 | 8 | Visual polish, balance, performance | V1 and 16 clients at a stable server tick |

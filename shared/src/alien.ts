@@ -8,6 +8,8 @@ export type BoxType = "DORMANT" | "UNSTABLE" | "SIGNAL";
 export const ALIENS = {
   FEEDBACK: { name: "Arcmantle", rarity: "COMMON", summary: "Electric pulse that jams nearby enemies" },
   GHOSTFREAK: { name: "Hollowmere", rarity: "COMMON", summary: "Fade from sight until you fire or sprint" },
+  TOLLGAR: { name: "Tollgar", rarity: "COMMON", summary: "Slam the ground and hurl nearby enemies back" },
+  KILNBACK: { name: "Kilnback", rarity: "UNCOMMON", summary: "Hurl blue fire that bursts and leaves the ground burning" },
   XLR8: { name: "Skirr", rarity: "UNCOMMON", summary: "Dash in the direction you are moving" },
   DIAMONDHEAD: { name: "Basaltor", rarity: "RARE", summary: "Raise a geode wall that stops shots" },
 } as const satisfies Record<string, { name: string; rarity: AlienRarity; summary: string }>;
@@ -29,7 +31,11 @@ export interface BoxOpenRequest { requestId: string; boxId: string }
 export interface ServerMessages {
   "alien:ability:windup": { castId: string; avatarId: string; powerId: AlienPowerId; endsAt: number; origin: Vec3; radius: number };
   "alien:ability:activated": { castId: string; avatarId: string; powerId: AlienPowerId; level: AlienLevel };
-  "alien:ability:effect": { castId: string; kind: "PULSE"; position: Vec3; radius: number; affected: string[] };
+  "alien:ability:effect": { castId: string; kind: "PULSE" | "SHOCKWAVE"; position: Vec3; radius: number; affected: string[] };
+  /** A thrown fireball going off. */
+  "combat:blast": { avatarId: string; position: Vec3; radius: number; affected: string[] };
+  /** Burning ground hurt someone. */
+  "combat:burn": { avatarId: string };
   "alien:ability:cancelled": { castId: string; avatarId: string };
   "alien:core:awakened": { powerId: AlienPowerId; rarity: AlienRarity; boxId: string; revealMs: number };
   "alien:core:revealed": { avatarId: string; powerId: AlienPowerId; rarity: AlienRarity; revealMs: number };

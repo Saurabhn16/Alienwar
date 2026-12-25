@@ -6,6 +6,9 @@ export interface GhostfreakLevel extends LevelBase { durationMs: number; opacity
 export interface Xlr8Level extends LevelBase { distance: number }
 export interface DiamondheadLevel extends LevelBase { width: number; health: number; durationMs: number }
 
+export interface TollgarLevel extends LevelBase { radius: number; push: number; breaksWalls: boolean }
+export interface KilnbackLevel extends LevelBase { range: number; damage: number; fireRadius: number; fireMs: number }
+
 export interface AlienPowerDefinition<L extends LevelBase = LevelBase> {
   id: AlienPowerId;
   /** The telegraph opponents see and hear. Must be above zero. */
@@ -94,6 +97,34 @@ export const DIAMONDHEAD: AlienPowerDefinition<DiamondheadLevel> = {
 };
 export const DIAMONDHEAD_WALL = { height: 2.2, ahead: 1.5 } as const;
 export const DIAMONDHEAD_PASSIVE = { calmMs: 8_000, shieldPerSecond: 3, maxPerCalm: 25 } as const;
+
+export const TOLLGAR: AlienPowerDefinition<TollgarLevel> = {
+  id: "TOLLGAR",
+  windupMs: 1_000,
+  counterplayHint: "Jump as the slam lands, or back out of the ring.",
+  levels: {
+    1: { cooldownMs: 36_000, radius: 6, push: 4, breaksWalls: false },
+    2: { cooldownMs: 34_000, radius: 7, push: 5, breaksWalls: false },
+    3: { cooldownMs: 32_000, radius: 7.5, push: 5, breaksWalls: true },
+  },
+};
+export const TOLLGAR_SLAM = { pushMs: 300, windupMoveScale: 0.3 } as const;
+/** Share of a push that still moves this alien. */
+export const TOLLGAR_PASSIVE = { pushScale: 0.6 } as const;
+
+export const KILNBACK: AlienPowerDefinition<KilnbackLevel> = {
+  id: "KILNBACK",
+  windupMs: 500,
+  counterplayHint: "Sidestep the fireball, stay behind cover, and leave burning ground at once.",
+  levels: {
+    1: { cooldownMs: 45_000, range: 12, damage: 30, fireRadius: 2, fireMs: 3_000 },
+    2: { cooldownMs: 43_000, range: 13, damage: 35, fireRadius: 2.5, fireMs: 3_000 },
+    3: { cooldownMs: 42_000, range: 13, damage: 35, fireRadius: 3, fireMs: 4_000 },
+  },
+};
+export const KILNBACK_FIRE = { speed: 20, splashRadius: 2, tickMs: 500, damagePerTick: 2.5 } as const;
+/** Share of burning-ground damage that still hurts this alien. */
+export const KILNBACK_PASSIVE = { burnScale: 0.7 } as const;
 
 export function validateDefinition(def: AlienPowerDefinition): void {
   if (!(def.windupMs > 0)) throw new Error(`${def.id}: windupMs must be above zero`);

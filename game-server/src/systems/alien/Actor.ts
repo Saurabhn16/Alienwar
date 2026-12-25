@@ -11,6 +11,9 @@ export class Actor {
   /** End times of charges being regained, one entry per spent charge. */
   recharges: number[] = [];
   dash?: { dx: number; dz: number; speed: number; remainingMs: number };
+  /** Being thrown by someone else. Movement keys still work, but a dash does not survive it. */
+  push?: { dx: number; dz: number; speed: number; remainingMs: number };
+  windupMoveScale = 1;
   /** Upward speed while jumping. */
   rise = 0;
   spreadScale = 1;
@@ -70,5 +73,5 @@ export class Actor {
   slowPct(now: number) {
     return Math.min(GLOBAL.maxSlowPct, this.slows.reduce((max, s) => (now < s.until ? Math.max(max, s.pct) : max), 0));
   }
-  speedScale(now: number) { return 1 - this.slowPct(now) / 100; }
+  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale; }
 }

@@ -21,6 +21,8 @@ export interface Species {
   rim: number;
   /** How the change spreads: 0 arcs, 1 mist from the ground, 2 speed streaks, 3 stone blocks. */
   spread: 0 | 1 | 2 | 3;
+  /** What drifts off the finished body: 0 sparks, 1 rising wisps, 2 a wake, 3 slow motes, 4 chimney fire. */
+  motes: 0 | 1 | 2 | 3 | 4;
   /** Stance: forward lean, crouch depth and sway of the idle, in radians and metres. */
   lean: number;
   sink: number;
@@ -38,25 +40,37 @@ export interface Species {
 /** Original creatures. One per power the server implements. */
 export const SPECIES: Record<AlienPowerId, Species> = {
   FEEDBACK: {
-    body: "arcmantle", glow: "#ff9a2e", roughness: 0.7, metalness: 0.05, grain: 34, bump: 0.35, vein: [8, 0.045, 0], rim: 0.12, spread: 0,
+    body: "arcmantle", glow: "#ff9a2e", roughness: 0.7, metalness: 0.05, grain: 34, bump: 0.35, vein: [8, 0.045, 0], rim: 0.12, motes: 0, spread: 0,
     lean: 0.16, sink: 0.05, sway: 0.03, swayHz: 0.28, weight: 0.8, cameraBack: 0.25, cameraUp: -0.05, gunScale: 1.08,
     entrance: { left: [0.75, 1.5, 0.15], right: [-0.75, 1.5, 0.15], lean: -0.25, sink: 0.08 },
     cast: { left: [0.62, 0.75, 0.3], right: [-0.62, 0.75, 0.3], lean: 0.45, sink: 0.18 },
   },
   GHOSTFREAK: {
-    body: "hollowmere", glow: "#ff4fae", roughness: 0.5, metalness: 0, grain: 26, vein: [13, 0.09, 1], rim: 0.22, bump: 0.25, spread: 1,
+    body: "hollowmere", glow: "#ff4fae", roughness: 0.5, metalness: 0, grain: 26, vein: [13, 0.09, 1], rim: 0.22, motes: 1, bump: 0.25, spread: 1,
     lean: 0.02, sink: 0, sway: 0.055, swayHz: 0.17, weight: 0.1, cameraBack: 0.2, cameraUp: 0.18, gunScale: 0.95,
     entrance: { left: [0.62, 0.95, 0.4], right: [-0.62, 0.95, 0.4], lean: -0.12, sink: -0.02, twist: 0.2 },
     cast: { left: [-0.12, 1.35, 0.34], right: [0.12, 1.25, 0.36], lean: 0.3, sink: 0.1 },
   },
+  TOLLGAR: {
+    body: "tollgar", glow: "#3fe8c8", roughness: 0.75, metalness: 0.1, grain: 40, bump: 0.45, vein: [9, 0.04, 0], rim: 0.1, motes: 3, spread: 3,
+    lean: 0.18, sink: 0.05, sway: 0.024, swayHz: 0.22, weight: 1, cameraBack: 0.5, cameraUp: 0.06, gunScale: 1.18,
+    entrance: { left: [0.7, 1.45, 0.3], right: [-0.7, 1.45, 0.3], lean: -0.2, sink: 0.1 },
+    cast: { left: [0.3, 1.95, 0.25], right: [-0.3, 1.95, 0.25], lean: -0.2, sink: 0.12 },
+  },
+  KILNBACK: {
+    body: "kilnback", glow: "#4f8dff", roughness: 0.7, metalness: 0, grain: 34, bump: 0.35, vein: [9, 0.05, 0], rim: 0.12, motes: 4, spread: 0,
+    lean: 0.2, sink: 0.04, sway: 0.026, swayHz: 0.25, weight: 0.85, cameraBack: 0.35, cameraUp: 0.1, gunScale: 1.08,
+    entrance: { left: [0.7, 1.0, 0.35], right: [-0.7, 1.0, 0.35], lean: -0.3, sink: 0.1 },
+    cast: { left: [0.3, 1.0, 0.5], right: [-0.45, 1.5, -0.2], lean: 0.1, sink: 0.12, twist: -0.4 },
+  },
   XLR8: {
-    body: "skirr", glow: "#d8ff5a", roughness: 0.75, metalness: 0, vein: [10, 0.05, 1], rim: 0.08, grain: 60, bump: 0.3, spread: 2,
+    body: "skirr", glow: "#d8ff5a", roughness: 0.75, metalness: 0, vein: [10, 0.05, 1], rim: 0.08, motes: 2, grain: 60, bump: 0.3, spread: 2,
     lean: 0.2, sink: 0.07, sway: 0.018, swayHz: 0.62, weight: 0.2, cameraBack: 0.1, cameraUp: 0, gunScale: 0.92,
     entrance: { left: [0.42, 0.55, 0.42], right: [-0.4, 0.75, -0.35], lean: 0.6, sink: 0.24, twist: 0.35 },
     cast: { left: [0.35, 0.8, -0.4], right: [-0.35, 0.8, -0.35], lean: 0.75, sink: 0.2 },
   },
   DIAMONDHEAD: {
-    body: "basaltor", glow: "#ff5f86", roughness: 0.85, metalness: 0.05, grain: 18, bump: 0.6, vein: [7, 0.04, 0], rim: 0.12, spread: 3,
+    body: "basaltor", glow: "#ff5f86", roughness: 0.85, metalness: 0.05, grain: 18, bump: 0.6, vein: [7, 0.04, 0], rim: 0.12, motes: 3, spread: 3,
     lean: 0.1, sink: 0.03, sway: 0.022, swayHz: 0.2, weight: 1, cameraBack: 0.55, cameraUp: 0.08, gunScale: 1.2,
     entrance: { left: [0.55, 0.6, 0.45], right: [-0.55, 0.6, 0.45], lean: 0.35, sink: 0.2 },
     cast: { left: [0.4, 1.5, 0.55], right: [-0.4, 1.5, 0.55], lean: -0.1, sink: 0.02 },

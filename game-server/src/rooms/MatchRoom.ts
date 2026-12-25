@@ -9,6 +9,7 @@ import { AlienAbilityService } from "../systems/alien/AlienAbilityService";
 import { AlienCoreService, type RollLogEntry } from "../systems/alien/AlienCoreService";
 import { AlienEvolutionService } from "../systems/alien/AlienEvolutionService";
 import { CombatService } from "../systems/combat/CombatService";
+import { FireService } from "../systems/combat/FireService";
 import { moveActor } from "../systems/movement";
 
 const TICK_MS = 1000 / 30;
@@ -63,6 +64,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       const barrier = Object.assign(new BarrierSchema(), wall, { health, maxHealth: health });
       this.state.barriers.set(randomUUID(), barrier);
     },
+    breakBarriers: (centre, radius) => this.combat.breakBarriers(centre, radius),
+    throwFire: (caster, aim, fire) => this.fire.launch(caster, aim, fire),
   };
   private readonly abilities = new AlienAbilityService(this.world);
   private readonly evolution = new AlienEvolutionService(this.world);
@@ -85,6 +88,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     },
     onEliminated: (actor) => this.stopEverything(actor),
   });
+
+  private readonly fire = new FireService(this.world, this.state, this.combat);
 
   onCreate() {
     this.state.roundStartedAt = this.world.now();
@@ -159,6 +164,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     }
     for (const { actor, input } of this.sessions.values()) if (input.fire) this.combat.fire(actor, input.aim);
     this.combat.tick(dtMs / 1000);
+    this.fire.tick(dtMs);
     this.abilities.tick();
     this.cores.tick();
   }

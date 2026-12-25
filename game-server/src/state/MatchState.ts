@@ -72,10 +72,31 @@ export class BarrierSchema extends Schema {
   @type("number") endsAt = 0;
 }
 
+/** Never changes after launch: clients work out where it is from the time. */
+export class FireballSchema extends Schema {
+  @type("number") x = 0;
+  @type("number") y = 0;
+  @type("number") z = 0;
+  @type("number") dx = 0;
+  @type("number") dy = 0;
+  @type("number") dz = 0;
+  @type("number") firedAt = 0;
+}
+
+/** Burning ground. */
+export class FireSchema extends Schema {
+  @type("number") x = 0;
+  @type("number") z = 0;
+  @type("number") radius = 0;
+  @type("number") endsAt = 0;
+}
+
 export class MatchState extends Schema {
   @type("number") roundStartedAt = 0;
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
   @type({ map: AvatarSchema }) avatars = new MapSchema<AvatarSchema>();
   @type({ map: BoxSchema }) boxes = new MapSchema<BoxSchema>();
   @type({ map: BarrierSchema }) barriers = new MapSchema<BarrierSchema>();
+  @type({ map: FireballSchema }) fireballs = new MapSchema<FireballSchema>();
+  @type({ map: FireSchema }) fires = new MapSchema<FireSchema>();
 }

@@ -4,7 +4,7 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-const BODIES = ["soldier", "arcmantle", "hollowmere", "skirr", "basaltor"] as const;
+const BODIES = ["soldier", "arcmantle", "hollowmere", "skirr", "basaltor", "tollgar", "kilnback"] as const;
 const PROPS = [
   "covered_car", "concrete_road_barrier_02", "street_lamp_01", "fire_hydrant", "metal_trash_can", "trashbag", "exterior_aircon_unit",
   "old_tyre", "utility_box_01", "rollershutter_door", "modular_fire_escape", "old_military_crate", "Barrel_01", "namaqualand_rocks_01",

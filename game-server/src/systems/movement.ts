@@ -26,6 +26,12 @@ export function moveActor(actor: Actor, input: MoveInput, now: number, dtMs: num
     sprinted = moving && input.sprint && !input.crouch && avatar.revealEndsAt <= now;
     stepMovement(pos, { ...input, sprint: sprinted }, actor.speedScale(now), dtMs / 1000);
   }
+  if (actor.push) {
+    const step = Math.min(dtMs, actor.push.remainingMs), length = (actor.push.speed * step) / 1000;
+    moveBy(pos, actor.push.dx * length, actor.push.dz * length);
+    actor.push.remainingMs -= step;
+    if (actor.push.remainingMs <= 0) actor.push = undefined;
+  }
   avatar.x = pos.x;
   avatar.z = pos.z;
   avatar.yaw = input.yaw;
