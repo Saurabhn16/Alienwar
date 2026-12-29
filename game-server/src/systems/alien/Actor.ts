@@ -3,7 +3,7 @@ import {
 } from "@last16/shared";
 import { AlienCoreSchema, type AvatarSchema, type PlayerSchema } from "../../state/MatchState";
 import { BLASTER, VITALS } from "../combat/CombatConfig";
-import { GLOBAL } from "./AlienBalanceConfig";
+import { GLOBAL, VELOCYTE_PASSIVE } from "./AlienBalanceConfig";
 
 /** Server-side view of one participant: joins the roster entry and the avatar, which clients cannot link. */
 export class Actor {
@@ -16,6 +16,8 @@ export class Actor {
   windupMoveScale = 1;
   /** Upward speed while jumping. */
   rise = 0;
+  /** How long he has been running along walls since he last stood on the ground. */
+  wallMs = 0;
   spreadScale = 1;
   spreadUntil = 0;
   nextShotAt = 0;
@@ -75,5 +77,5 @@ export class Actor {
   slowPct(now: number) {
     return Math.min(GLOBAL.maxSlowPct, this.slows.reduce((max, s) => (now < s.until ? Math.max(max, s.pct) : max), 0));
   }
-  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale; }
+  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale * (this.powerId === "XLR8" ? VELOCYTE_PASSIVE.speedScale : 1); }
 }

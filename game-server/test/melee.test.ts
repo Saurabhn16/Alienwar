@@ -54,7 +54,7 @@ test("Fists: have their own rhythm, and never overlap the slam", () => {
 });
 
 test("Fists: only a living Tollgar can swing, and dying drops the swing", () => {
-  const w = createWorld(), other = w.add("o", 20, "XLR8"), a = w.add("a", 5, "TOLLGAR"), b = w.add("b", 7);
+  const w = createWorld(), other = w.add("o", 20, "FEEDBACK"), a = w.add("a", 5, "TOLLGAR"), b = w.add("b", 7);
   w.strike(other);
   assert.equal(w.lastCode(), "NO_CORE");
   w.strike(a, { x: 0, y: 1, z: 0 });

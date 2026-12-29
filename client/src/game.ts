@@ -11,7 +11,7 @@ export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE"; x: number;
 
 export interface Shot { avatarId: string; from: Vec3; to: Vec3; hit: boolean }
 export interface Blast { position: Vec3; radius: number }
-export interface Shatter { position: Vec3; body: boolean }
+export interface Shatter { position: Vec3; body: boolean; /** A blade of air rather than a crystal. */ air: boolean }
 export interface Reveal { avatarId: string; powerId: AlienPowerId; rarity: AlienRarity; startedAt: number; endsAt: number }
 export interface NearbyBox { id: string; kind: BoxType; x: number; z: number; personal: boolean }
 
@@ -36,7 +36,7 @@ export class Game {
   /** Crystal shards that broke since the last frame. */
   readonly shatters: Shatter[] = [];
   /** Fists that landed since the last frame, and when each avatar last swung, in page seconds. */
-  readonly punches: { position: Vec3; body: boolean }[] = [];
+  readonly punches: { position: Vec3; body: boolean; claws: boolean }[] = [];
   readonly swings = new Map<string, { at: number; count: number }>();
   /** When each avatar last began tearing up a boulder, in page seconds, and boulders that broke since the last frame. */
   readonly heaves = new Map<string, number>();
@@ -107,7 +107,7 @@ export class Game {
       }
     });
     on("combat:shard", (g, m) => {
-      if (g.shatters.length < 32) g.shatters.push({ position: m.position, body: !!m.victimId });
+      if (g.shatters.length < 32) g.shatters.push({ position: m.position, body: !!m.victimId, air: g.room.state.avatars.get(m.avatarId)?.powerId === "XLR8" });
       playShard(g.volumeAt(m.position));
       if (!m.victimId) return;
       g.hurtAt.set(m.victimId, performance.now() / 1000);
@@ -124,7 +124,7 @@ export class Game {
       const now = performance.now() / 1000, body = m.affected.length > 0;
       for (const id of m.affected) g.hurtAt.set(id, now);
       if (!body && !m.barrier) return;
-      if (g.punches.length < 16) g.punches.push({ position: m.position, body });
+      if (g.punches.length < 16) g.punches.push({ position: m.position, body, claws: g.room.state.avatars.get(m.avatarId)?.powerId === "XLR8" });
       playPunch(g.volumeAt(m.position));
       if (m.avatarId === g.avatarId && body) {
         g.hitAt = performance.now();
@@ -133,7 +133,7 @@ export class Game {
     });
     on("combat:heave", (g, m) => {
       g.heaves.set(m.avatarId, performance.now() / 1000);
-      (g.room.state.avatars.get(m.avatarId)?.powerId === "DIAMONDHEAD" ? playThrow : playHeave)(g.volumeAt(m.position));
+      (g.room.state.avatars.get(m.avatarId)?.powerId === "TOLLGAR" ? playHeave : playThrow)(g.volumeAt(m.position));
     });
     on("combat:boulder", (g, m) => {
       if (g.crumbles.length < 16) g.crumbles.push({ position: m.position, body: !!m.victimId });
@@ -248,6 +248,7 @@ export class Game {
     const power = this.player?.core?.powerId, own = this.player?.own;
     if (!own) return undefined;
     if (power === "DIAMONDHEAD") return { label: "Shards", doing: "Throwing", readyAt: own.shardsReadyAt };
+    if (power === "XLR8") return { label: "Blade", doing: "Slashing", readyAt: own.shardsReadyAt };
     if (power === "KILNBACK") return { label: "Erupt", doing: "Erupting", readyAt: own.eruptionReadyAt };
     if (power === "TOLLGAR") return { label: "Boulder", doing: "Lifting", readyAt: own.boulderReadyAt };
     return undefined;
@@ -272,11 +273,16 @@ export class Game {
   }
 
   /** True for an alien that fights with its hands: the trigger swings instead of firing. */
-  get fists() { return this.player?.core?.powerId === "TOLLGAR" && !this.reveals.has(this.avatarId); }
+  get fists(): { name: string; count: number; verb: string; intervalMs: number } | undefined {
+    const power = this.reveals.has(this.avatarId) ? undefined : this.player?.core?.powerId;
+    if (power === "TOLLGAR") return { name: "fists", count: 4, verb: "Punch", intervalMs: 800 };
+    if (power === "XLR8") return { name: "claws", count: 2, verb: "Claw", intervalMs: 340 };
+    return undefined;
+  }
 
   strike() {
     const own = this.player?.own, now = this.serverNow();
-    if (!own || !this.me?.alive || own.meleeReadyAt > now || this.me.windupEndsAt > 0 || performance.now() - this.struckAt < 150) return;
+    if (!own || !this.me?.alive || own.meleeReadyAt > now || this.me.windupEndsAt > 0 || performance.now() - this.struckAt < 90) return;
     this.struckAt = performance.now();
     this.room.send("alien:melee:strike", { requestId: this.requestId(), aim: { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } });
   }

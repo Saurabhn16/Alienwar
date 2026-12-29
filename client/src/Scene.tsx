@@ -27,7 +27,7 @@ const PULSE_COLOR = SPECIES.FEEDBACK.glow, WALL_COLOR = SPECIES.DIAMONDHEAD.glow
 /** Deeper than the glow, because overlapping particles add up towards white. */
 const FIRE_PARTICLE = "#e2430a";
 /** Must match the speed the server flies it at. */
-const FIREBALL_SPEED = 20, BOULDER_SPEED = 20, EMBER_SPEED = 42;
+const FIREBALL_SPEED = 20, BOULDER_SPEED = 20, EMBER_SPEED = 42, BLADE_SPEED = 30;
 /** Phones get lighter graphics to stay smooth. */
 const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
@@ -198,6 +198,7 @@ function Entities({ game }: { game: Game }) {
     }
     for (const s of game.shatters.splice(0)) {
       const at = new THREE.Vector3(s.position.x, Math.max(0.05, s.position.y), s.position.z);
+      if (s.air) { fx.emit({ at, count: 16, color: SPECIES.XLR8.glow, size: 0.05, life: 0.3, speed: 4, drag: 3, glow: true }); continue; }
       fx.emit({ at, count: 9, color: "#3db8b2", size: 0.05, life: 0.55, speed: 2.6, gravity: 8, alpha: 1 });
       fx.emit({ at, count: 6, color: WALL_COLOR, size: 0.07, life: 0.25, speed: 1.6, glow: true });
       if (!s.body) fx.emit({ at, count: 2, color: "#8b8378", size: 0.12, grow: 0.7, life: 0.5, speed: 0.4, alpha: 0.25 });
@@ -216,7 +217,7 @@ function Entities({ game }: { game: Game }) {
     for (const s of game.punches.splice(0)) {
       const at = new THREE.Vector3(s.position.x, s.position.y, s.position.z);
       fx.emit({ at, count: 12, color: "#8b8378", size: 0.14, grow: 1.1, life: 0.45, speed: 2.2, alpha: 0.35 });
-      fx.emit({ at, count: 10, color: SLAM_COLOR, size: 0.05, life: 0.22, speed: 4, glow: true });
+      fx.emit({ at, count: s.claws ? 16 : 10, color: s.claws ? SPECIES.XLR8.glow : SLAM_COLOR, size: s.claws ? 0.04 : 0.05, life: 0.22, speed: s.claws ? 5.5 : 4, glow: true });
     }
     fx.update(Math.min(dt, 0.1), camera);
     refresh([
@@ -233,7 +234,7 @@ function Entities({ game }: { game: Game }) {
       {boxes.map((b) => <CoreBox key={b.id} box={b} fx={fx} />)}
       {[...(state.barriers?.keys() ?? [])].map((id) => <Barrier key={id} id={id} game={game} fx={fx} />)}
       {[...(state.fireballs?.keys() ?? [])].map((id) => <Fireball key={id} id={id} game={game} fx={fx} />)}
-      {[...(state.shards?.keys() ?? [])].map((id) => <CrystalShard key={id} id={id} game={game} fx={fx} />)}
+      {[...(state.shards?.entries() ?? [])].map(([id, s]) => s.speed === BLADE_SPEED ? <AirBlade key={id} id={id} game={game} fx={fx} /> : <CrystalShard key={id} id={id} game={game} fx={fx} />)}
       {[...(state.embers?.keys() ?? [])].map((id) => <Ember key={id} id={id} game={game} fx={fx} />)}
       {[...(state.boulders?.keys() ?? [])].map((id) => <Boulder key={id} id={id} game={game} fx={fx} />)}
       {[...(state.fires?.keys() ?? [])].map((id) => <BurningGround key={id} id={id} game={game} fx={fx} />)}
@@ -479,6 +480,33 @@ function CrystalShard({ id, game, fx }: { id: string; game: Game; fx: Effects })
   return <mesh ref={mesh} geometry={CRYSTALS[lance ? 0 : 2]} material={SHARD} scale={lance ? [0.085, 0.95, 0.085] : [0.06, 0.5, 0.06]} castShadow />;
 }
 
+/** A crescent of torn air, edge on to its flight and thinning out at both tips. */
+const BLADE = (() => {
+  const g = new THREE.BufferGeometry(), pos: number[] = [], index: number[] = [], n = 18;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n - 0.5) * 2.3, thick = 0.16 * Math.cos((i / n - 0.5) * Math.PI) ** 0.8 + 0.004;
+    for (const r of [0.85, 0.85 - thick]) pos.push(Math.sin(a) * r, 0, -Math.cos(a) * r + 0.7);
+    if (i < n) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  return g;
+})();
+const BLADE_LIGHT = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 2.6, 0.35), transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+function AirBlade({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const group = useRef<THREE.Group>(null!);
+  useFrame((_, dt) => {
+    const s = game.room.state.shards.get(id);
+    if (!s) return;
+    const run = Math.max(0, (game.serverNow() - s.firedAt) / 1000) * BLADE_SPEED;
+    group.current.position.set(s.x + s.dx * run, Math.max(0.1, s.y - 0.15 + s.dy * run), s.z + s.dz * run);
+    group.current.rotation.set(Math.asin(s.dy), Math.atan2(-s.dx, -s.dz), 0.35, "YXZ");
+    group.current.scale.setScalar(Math.min(1, 0.4 + run * 0.12));
+    for (let i = 0; i < Math.min(4, dt * 90); i++) fx.emit({ at: P.set((Math.random() - 0.5) * 1.4, 0, 0.3).applyMatrix4(group.current.matrixWorld), count: 1, color: SPECIES.XLR8.glow, size: 0.035, life: 0.25, speed: 0.3, glow: true, alpha: 0.6 });
+  });
+  return <group ref={group}><mesh geometry={BLADE} material={BLADE_LIGHT} /><mesh geometry={BLADE} material={BLADE_LIGHT} scale={[0.86, 1, 0.8]} rotation-z={0.5} /></group>;
+}
+
 const EMBER = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2, 0.45) }), EMBER_SHAPE = new THREE.SphereGeometry(0.075, 10, 8).scale(1, 2.6, 1);
 /** A bolt of fire. It is drawn from the hand that threw it and joins its true path within a few metres. */
 function Ember({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
@@ -573,6 +601,8 @@ function Controls({ game }: { game: Game }) {
   const { gl, camera } = useThree();
   const sinceSend = useRef(0);
   const focus = useRef(new THREE.Vector3());
+  /** How far the camera is held off a wall; let go of slowly, or the corner he just left would get in the way. */
+  const outward = useRef(new THREE.Vector3());
   const view = useRef({ side: 0.62, up: 0.12, back: 3, fov: 62, free: 3, shake: 0, roll: 0 });
 
   useEffect(() => {
@@ -639,14 +669,18 @@ function Controls({ game }: { game: Game }) {
     const eye = me.y + (me.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT);
     const f = focus.current, v = view.current, power = game.shownPower(game.avatarId), species = power && SPECIES[power];
     const reveal = game.reveals.get(game.avatarId), aiming = game.aiming && !reveal;
-    if (Math.hypot(me.x - f.x, me.z - f.z) > 4) f.set(me.x, eye, me.z);
-    f.set(damp(f.x, me.x, 18, dt), damp(f.y, me.alive ? eye : 0.8, me.alive ? 13 : 4, dt), damp(f.z, me.z, 18, dt));
+    // Running along a wall he sticks out from it sideways, so the camera follows a point further out and hangs back.
+    const onWall = me.wallX !== 0 || me.wallZ !== 0, o = outward.current, ease = onWall ? 9 : 2.2;
+    o.set(damp(o.x, me.wallX * 1.1, ease, dt), 0, damp(o.z, me.wallZ * 1.1, ease, dt));
+    const ox = me.x + o.x, oz = me.z + o.z;
+    if (Math.hypot(me.x - f.x, me.z - f.z) > 5) f.set(me.x, eye, me.z);
+    f.set(damp(f.x, ox, 18, dt), damp(f.y, me.alive ? eye : 0.8, me.alive ? 13 : 4, dt), damp(f.z, oz, 18, dt));
 
     // Over the right shoulder; close when aiming, wider for bigger bodies and while transforming.
     const fast = Math.hypot(game.heading().x, game.heading().z) > 0.5 && (game.keys.has("ShiftLeft") || game.touch.sprint) && !me.crouching;
     v.side = damp(v.side, reveal ? 0.15 : aiming ? 0.48 : 0.62 + (species?.cameraBack ?? 0) * 0.25, 9, dt);
     v.up = damp(v.up, (aiming ? 0.14 : 0.2) + (species?.cameraUp ?? 0), 9, dt);
-    v.back = damp(v.back, !me.alive ? 4.4 : reveal ? 3.7 : aiming ? 1.45 + (species?.cameraBack ?? 0) * 0.6 : 2.75 + (species?.cameraBack ?? 0), aiming ? 13 : 7, dt);
+    v.back = damp(v.back, !me.alive ? 4.4 : reveal ? 3.7 : aiming ? 1.45 + (species?.cameraBack ?? 0) * 0.6 : 2.75 + (species?.cameraBack ?? 0) + outward.current.length() * 1.2, aiming ? 13 : 7, dt);
     v.fov = damp(v.fov, aiming ? 46 : fast ? 67 : 62, 10, dt);
     game.kick *= Math.exp(-dt * 11);
     if (reveal) { const t = (performance.now() - reveal.startedAt) / 1000; v.shake = t < 1 ? t * 0.006 : 0.02 * Math.exp(-(t - 1) * 5); } else v.shake *= Math.exp(-dt * 8);

@@ -21,7 +21,8 @@ Asset preview: `docs/screenshots/phase1/asset-preview.jpg`. In-game pictures are
 | Quadron, the strength alien (was Tollgar) | `quadron.glb` | **Done** | Troll anatomy, own four-armed skeleton, 13 clips, armour; fists and boulders instead of the gun |
 | Infernix, the fire alien (was Kilnback) | `infernix.glb` | **Done** | Plated demon body, own skeleton, 12 clips, lava seams, live flames; throws fire instead of shooting |
 | Crystalon, the crystal alien (was Basaltor), his wall and shards | `crystalon.glb`, `world/crystal.ts` | **Done** | Own skeleton, 11 clips, 56 modelled crystals; fires lances instead of bullets |
-| Three other alien bodies | `*.glb`, from `aliens.mjs` | To do | See below. They are GLB files, but sculpted in code on the human skeleton with the human's motion |
+| Velocyte, the speed alien (was Skirr) | `velocyte.glb` | **Done** | Lean three-jointed legs, own skeleton, 11 clips made for him; claws, cutting dash, air blade and wall-running |
+| Two other alien bodies, Arcmantle and Hollowmere | `*.glb`, from `aliens.mjs` | To do | See below. They are GLB files, but sculpted in code on the human skeleton with the human's motion |
 | Power line cables | `wires()` | Keep | A cable is a tube |
 | Rings, pulses, flames, tracers | `Scene.tsx`, `fx.ts` | Keep | Effects, not objects |
 
@@ -29,7 +30,7 @@ Asset preview: `docs/screenshots/phase1/asset-preview.jpg`. In-game pictures are
 
 1. ~~Rest of the city~~ Done. Still simple: far skyline blocks are flat pictures, seen only from behind the wall; nobody can enter a building, so there are no shop interiors; there are no trees.
 2. ~~First alien: Quadron~~ Done. `character/creature.ts` drives any body with its own skeleton and clips, so the next aliens can reuse it.
-3. **Other aliens**, following `docs/The Last 16_ Alien Forms.png`: ~~Infernix (fire)~~ done, ~~Crystalon (crystal)~~ done, Velocyte (speed), then ghost, technology, rolling. The rolling one is a new power on the server too.
+3. **Other aliens**, following `docs/The Last 16_ Alien Forms.png`: ~~Infernix (fire)~~ done, ~~Crystalon (crystal)~~ done, ~~Velocyte (speed)~~ done, then ghost, technology, rolling. The rolling one is a new power on the server too.
 4. **Human clips.** Idle, walk, run and sprint are motion capture. Jump, crouch, aim, fire, reload, hurt and death are posed by code in `rig.ts` and need recorded clips.
 5. **Lighting and quality settings.** Desktop and phone presets, smaller textures for phones, loading by district.
 6. **Tests** on real phones and with a full match of 16.

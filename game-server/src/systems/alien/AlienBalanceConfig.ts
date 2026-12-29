@@ -83,7 +83,14 @@ export const XLR8: AlienPowerDefinition<Xlr8Level> = {
     3: { cooldownMs: 25_000, distance: 7, charges: 2 },
   },
 };
-export const XLR8_DASH = { durationMs: 350, spreadScale: 3, spreadAfterMs: 400 } as const;
+export const XLR8_DASH = { durationMs: 350, spreadScale: 3, spreadAfterMs: 400, cutDamage: 30, cutReach: 1.1 } as const;
+/** In place of the gun: weaker than Quadron's fists, but more than twice as quick. */
+export const VELOCYTE_CLAWS = { windupMs: 120, cooldownMs: 340, range: 2.3, arcDeg: 90, damage: 20 } as const;
+/** Second attack: a blade of air, his only reach. */
+export const VELOCYTE_BLADE = { windupMs: 180, cooldownMs: 6_000, speed: 30, range: 18, damage: 25 } as const;
+export const VELOCYTE_PASSIVE = { speedScale: 1.15 } as const;
+/** Running along walls: only on ones this tall, only while moving, and only for so long before he has to touch the ground. */
+export const VELOCYTE_WALL = { reach: 0.2, minHeight: 3, maxMs: 1_700, speed: 9, climb: 5, top: 3.4, leap: 3.5 } as const;
 
 export const DIAMONDHEAD: AlienPowerDefinition<DiamondheadLevel> = {
   id: "DIAMONDHEAD",

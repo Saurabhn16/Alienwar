@@ -102,6 +102,17 @@ function resolveCollisions(pos: Vec3): void {
   pos.z = clamp(pos.z, -limit, limit);
 }
 
+/** The wall a body is up against, if one stands within `reach` of it: which way it faces, and how tall it is. */
+export function wallBeside(pos: Vec3, reach: number, atLeast: number): { nx: number; nz: number; height: number } | null {
+  for (const o of OBSTACLES) {
+    if (o.h < atLeast) continue;
+    const dx = pos.x - o.x, dz = pos.z - o.z, gapX = Math.abs(dx) - o.w / 2, gapZ = Math.abs(dz) - o.d / 2, near = PLAYER_RADIUS + reach;
+    if (gapX > -0.05 && gapX < near && gapZ < 0) return { nx: Math.sign(dx), nz: 0, height: o.h };
+    if (gapZ > -0.05 && gapZ < near && gapX < 0) return { nx: 0, nz: Math.sign(dz), height: o.h };
+  }
+  return null;
+}
+
 /** Distance along `dir` at which a ray enters an obstacle, or null. 0 means it starts inside. */
 function rayObstacle(from: Vec3, dir: Vec3, o: Obstacle): number | null {
   let t0 = 0, t1 = Infinity;

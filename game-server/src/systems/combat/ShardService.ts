@@ -4,7 +4,7 @@ import { ShardSchema, type MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
 import { parseAbilityUse } from "../alien/AlienAbilityService";
-import { BASALTOR_SHARDS, CRYSTALON_LANCE } from "../alien/AlienBalanceConfig";
+import { BASALTOR_SHARDS, CRYSTALON_LANCE, VELOCYTE_BLADE } from "../alien/AlienBalanceConfig";
 import { RequestMemory } from "../alien/RequestMemory";
 import type { CombatService } from "./CombatService";
 import { trace } from "./flight";
@@ -12,7 +12,7 @@ import { trace } from "./flight";
 interface Volley { aim: Vec3; count: number; endsAt: number }
 interface Shard { schema: ShardSchema; thrower: Actor; at: Vec3; left: number; damage: number }
 
-/** Crystalon's crystals in flight: single heavy lances in place of shots, and a flat fan of shards on a cooldown of its own. */
+/** Crystalon's crystals in flight: single heavy lances in place of shots, and a flat fan of shards on a cooldown of its own. Velocyte's blade of air flies the same way. */
 export class ShardService {
   private readonly volleys = new Map<Actor, Volley>();
   private readonly shards = new Map<string, Shard>();
@@ -31,12 +31,13 @@ export class ShardService {
   private begin(actor: Actor, aim: Vec3): RejectCode | null {
     const now = this.world.now(), { avatar } = actor;
     if (!actor.alive) return "NOT_ALIVE";
-    if (actor.powerId !== "DIAMONDHEAD") return "NO_CORE";
+    const blade = actor.powerId === "XLR8";
+    if (!blade && actor.powerId !== "DIAMONDHEAD") return "NO_CORE";
     if (avatar.windupEndsAt > 0 || avatar.channelEndsAt > 0 || avatar.revealEndsAt > now) return "BUSY";
     if (actor.own.shardsReadyAt > now) return "ON_COOLDOWN";
-    const endsAt = now + BASALTOR_SHARDS.windupMs;
+    const endsAt = now + (blade ? VELOCYTE_BLADE : BASALTOR_SHARDS).windupMs;
     // Fixed now, so levelling up mid-throw changes nothing.
-    this.volleys.set(actor, { aim, count: BASALTOR_SHARDS.count[actor.level], endsAt });
+    this.volleys.set(actor, { aim, count: blade ? 1 : BASALTOR_SHARDS.count[actor.level], endsAt });
     avatar.windupEndsAt = endsAt;
     sendNearby(this.world, actor.position, "combat:heave", { avatarId: actor.avatarId, position: actor.position });
     return null;
@@ -60,12 +61,13 @@ export class ShardService {
 
   private launch(actor: Actor, { aim, count }: Volley, now: number) {
     this.stop(actor);
-    actor.own.shardsReadyAt = now + BASALTOR_SHARDS.cooldownMs;
+    const kind = actor.powerId === "XLR8" ? VELOCYTE_BLADE : BASALTOR_SHARDS;
+    actor.own.shardsReadyAt = now + kind.cooldownMs;
     this.combat.enterCombat(actor, now);
     for (let i = 0; i < count; i++) {
       const turn = ((i - (count - 1) / 2) * BASALTOR_SHARDS.fanDeg * Math.PI) / 180, sin = Math.sin(turn), cos = Math.cos(turn);
       const dir = { x: aim.x * cos + aim.z * sin, y: aim.y, z: aim.z * cos - aim.x * sin };
-      this.send(actor, dir, BASALTOR_SHARDS);
+      this.send(actor, dir, kind);
     }
   }
 

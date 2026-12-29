@@ -32,6 +32,8 @@ export class Creature {
   private readonly bones: THREE.Object3D[] = [];
   private readonly byName = new Map<string, number>();
   private readonly legs: boolean[] = [];
+  /** From the hips up. Bodies differ in how many joints they have here. */
+  private readonly spine: THREE.Object3D[];
   private readonly clips = new Map<string, Clip>();
   private readonly gaitShape: Shape;
   private readonly actShape: Shape;
@@ -60,6 +62,7 @@ export class Creature {
       this.legs.push(o.name === "Hips" || /^[LR]Leg/.test(o.name));
       this.bones.push(o);
     });
+    this.spine = ["Spine1", "Spine2", "Spine3"].flatMap((n) => (this.byName.has(n) ? [this.bone(n)] : []));
     const shape = (): Shape => {
       const turns = new Float32Array(this.bones.length * 4);
       this.bones.forEach((b, i) => b.quaternion.toArray(turns, i * 4));
@@ -171,7 +174,7 @@ export class Creature {
     const about = (axis: THREE.Vector3, angle: number) => q().setFromAxisAngle(v().copy(axis).applyQuaternion(facing), angle);
     if (Math.abs(this.legTurn) > 0.01) {
       turnWorld(hips, about(UP, this.legTurn));
-      for (const n of ["Spine1", "Spine2", "Spine3"]) turnWorld(this.bone(n), about(UP, -this.legTurn / 3));
+      for (const b of this.spine) turnWorld(b, about(UP, -this.legTurn / this.spine.length));
     }
     // Crouching, landing and jumping bend the legs under recorded feet.
     const drop = 0.42 * this.crouch - this.dip;
@@ -189,16 +192,16 @@ export class Creature {
         turnWorld(ankle, turn.multiply(have.invert()));
       }
       const fold = about(RIGHT, this.crouch * 0.3 - this.dip * 0.7);
-      turnWorld(this.bone("Spine2"), fold);
+      turnWorld(this.spine[this.spine.length >> 1], fold);
       turnWorld(this.bone("Neck1"), fold.invert());
     }
     if (alive) {
       // Thrown bolts go where he looks, so the whole trunk leans with the aim.
       const aim = m.act?.aims ? m.pitch * 0.75 * m.act.weight : 0;
-      if (Math.abs(aim) > 0.01) for (const n of ["Spine2", "Spine3"]) turnWorld(this.bone(n), about(RIGHT, aim / 2));
+      if (Math.abs(aim) > 0.01) for (const b of this.spine.slice(1)) turnWorld(b, about(RIGHT, aim / (this.spine.length - 1)));
       Q.c.setFromEuler(EULER.set(m.pitch * 0.35, 0, 0));
       turnWorld(this.bone("Neck1"), Q.c.premultiply(facing).multiply(q().copy(facing).invert()));
-      if (this.speed > 5.4 || m.dashing) turnWorld(this.bone("Spine1"), about(RIGHT, 0.16));
+      if (this.speed > 5.4 || m.dashing) turnWorld(this.spine[0], about(RIGHT, 0.16));
     }
   }
 }

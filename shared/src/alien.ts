@@ -10,7 +10,7 @@ export const ALIENS = {
   GHOSTFREAK: { name: "Hollowmere", rarity: "COMMON", summary: "Fade from sight until you fire or sprint" },
   TOLLGAR: { name: "Quadron", rarity: "COMMON", summary: "Four fists instead of a gun. Slam the ground, and tear up boulders to hurl" },
   KILNBACK: { name: "Infernix", rarity: "UNCOMMON", summary: "Throw bolts of fire instead of shooting, hurl fireballs that leave the ground burning, and erupt when they get close" },
-  XLR8: { name: "Skirr", rarity: "UNCOMMON", summary: "Dash in the direction you are moving" },
+  XLR8: { name: "Velocyte", rarity: "UNCOMMON", summary: "Faster than anyone, with claws instead of a gun. Dash through enemies to cut them, and hold jump beside a wall to run along it" },
   DIAMONDHEAD: { name: "Crystalon", rarity: "RARE", summary: "Fire heavy crystal lances instead of bullets, raise a wall that stops shots, and hurl a fan of shards" },
 } as const satisfies Record<string, { name: string; rarity: AlienRarity; summary: string }>;
 export type AlienPowerId = keyof typeof ALIENS;

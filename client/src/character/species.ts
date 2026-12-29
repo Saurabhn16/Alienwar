@@ -69,8 +69,8 @@ export const SPECIES: Record<AlienPowerId, Species> = {
     cast: { left: [0.3, 1.0, 0.5], right: [-0.45, 1.5, -0.2], lean: 0.1, sink: 0.12, twist: -0.4 },
   },
   XLR8: {
-    body: "skirr", glow: "#d8ff5a", roughness: 0.75, metalness: 0, vein: [10, 0.05, 1], rim: 0.08, motes: 2, grain: 60, bump: 0.3, spread: 2,
-    lean: 0.2, sink: 0.07, sway: 0.018, swayHz: 0.62, weight: 0.2, cameraBack: 0.1, cameraUp: 0, gunScale: 0.92,
+    body: "velocyte", creature: { size: 1.04, walk: 1.08, run: 3.35 }, glow: "#8dff2e", roughness: 0.75, metalness: 0, vein: [10, 0.05, 1], rim: 0.08, motes: 2, grain: 60, bump: 0.3, spread: 2,
+    lean: 0.2, sink: 0.07, sway: 0.018, swayHz: 0.62, weight: 0.2, cameraBack: 0.45, cameraUp: 0.08, gunScale: 1,
     entrance: { left: [0.42, 0.55, 0.42], right: [-0.4, 0.75, -0.35], lean: 0.6, sink: 0.24, twist: 0.35 },
     cast: { left: [0.35, 0.8, -0.4], right: [-0.35, 0.8, -0.35], lean: 0.75, sink: 0.2 },
   },

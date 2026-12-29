@@ -33,7 +33,7 @@ export function TouchControls({ game }: { game: Game }) {
     <div className="touch" onContextMenu={(e) => e.preventDefault()}>
       <LookPad game={game} className="look" />
       <Stick game={game} />
-      <LookPad game={game} className="pad fire" label={game.fists ? "Punch" : "Fire"} fires />
+      <LookPad game={game} className="pad fire" label={game.fists?.verb ?? "Fire"} fires />
       <button className="pad power" disabled={!alien} onPointerDown={() => game.castAbility(game.heading())}
         style={alien && ready ? { borderColor: RARITY_COLORS[alien.rarity], borderWidth: 3 } : undefined}>
         {alien ? <>{alien.name}<b>{me.windupEndsAt > now && performance.now() - game.threwAt >= 700 ? "…" : ready ? `Ready${core!.charges > 1 ? ` ×${core!.charges}` : ""}` : `${wait}s`}</b></> : "No alien"}

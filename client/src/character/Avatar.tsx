@@ -18,7 +18,7 @@ const { damp, clamp, smoothstep } = THREE.MathUtils;
 const CHANGE = 0.95, ENTRANCE = 0.75;
 const LOD_DISTANCE = 16;
 const ELECTRIC = "#ffb04d";
-const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
+const TILT = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
 
 /** Everything one player's body needs. Plain three.js, driven once per frame. */
 class Body {
@@ -116,7 +116,7 @@ class Body {
     else if (this.diedAt < 0) this.diedAt = now;
     if (!a.reloading) this.reloadStart = -1;
     else if (this.reloadStart < 0) this.reloadStart = now;
-    if (this.power === "XLR8" && speed > 9) this.dashUntil = now + 0.12;
+    if (this.power === "XLR8" && speed > 12.5) this.dashUntil = now + 0.12;
     const dashing = now < this.dashUntil;
 
     const reveal = game.reveals.get(this.id), since = now - this.changedAt;
@@ -135,8 +135,12 @@ class Body {
     if (pose && poseWeight > 0) this.poseShape = pose;
 
     const distance = camera.position.distanceTo(root.position);
+    // On a wall he runs as if it were the ground, so the legs must not think that he is in the air.
+    const onWall = a.wallX !== 0 || a.wallZ !== 0;
+    if (onWall) this.wallFace.set(a.wallX, 0, a.wallZ);
+    this.cling = damp(this.cling, onWall ? 1 : 0, onWall ? 16 : 9, dt);
     const motion: MotionInput = {
-      vx: left, vz: forward, height: root.position.y, crouch: a.crouching, pitch: mine ? game.pitch * 0.85 : a.pitch,
+      vx: left, vz: forward, height: this.cling > 0.4 ? 0 : root.position.y, crouch: a.crouching, pitch: mine ? game.pitch * 0.85 : a.pitch,
       aiming: mine && game.aiming, sinceShot: now - (game.firedAt.get(this.id) ?? -Infinity), sinceHurt: now - (game.hurtAt.get(this.id) ?? -Infinity),
       reload: this.reloadStart < 0 ? -1 : (now - this.reloadStart) / 1.8, dead: this.diedAt < 0 ? -1 : now - this.diedAt,
       pose: this.poseShape, poseWeight: this.pose, dashing, detailed: distance < 45,
@@ -166,6 +170,7 @@ class Body {
 
     this.weapon.detail(near);
     this.death(motion.dead);
+    if (creature) this.lean(creature);
     this.arm(shown, dt, a.alive, species?.gunScale ?? 1);
     if (creature && this.power === "TOLLGAR") this.lift(creature, now, a.alive);
     if (creature && this.flames.size) this.burn(creature, now, dt, a.alive ? morph * (a.opacity / 100) : Math.max(0, 1 - motion.dead / 1.2), !!casting);
@@ -179,6 +184,8 @@ class Body {
         if (sprint && a.opacity === 100) fx.emit({ at: A.set(x, 0.04, z), count: 2, color: "#8a8175", size: 0.1, grow: 0.5, life: 0.5, speed: 0.35, alpha: 0.18 });
       }
     }
+    if (this.power === "XLR8" && !dashing && speed > 6 && a.alive && a.opacity === 100 && Math.random() < dt * 34)
+      fx.emit({ at: A.set(x - this.velocity.x * dt * 2 + (Math.random() - 0.5) * 0.4, root.position.y + 0.2 + Math.random() * 1.2, z - this.velocity.z * dt * 2 + (Math.random() - 0.5) * 0.4), count: 1, color: SPECIES.XLR8.glow, size: 0.03, life: 0.35, push: B.copy(this.velocity).multiplyScalar(-0.12), glow: true, alpha: 0.6 });
     if (dashing && species && dt > 0) {
       if (!this.wasDashing) fx.emit({ at: A.set(x, 0.1, z), count: 16, color: "#8a8175", size: 0.22, grow: 1.4, life: 0.7, speed: 1.8, alpha: 0.35 });
       for (let i = 0; i < 14; i++) fx.emit({ at: A.set(x + (Math.random() - 0.5) * 0.45 - this.velocity.x * dt * Math.random(), 0.15 + Math.random() * 1.5, z + (Math.random() - 0.5) * 0.45 - this.velocity.z * dt * Math.random()), count: 1, color: species.glow, size: 0.035, grow: -0.05, life: 0.42, speed: 0.15, glow: true, alpha: 0.8 });
@@ -216,6 +223,20 @@ class Body {
     return mine || !me ? 0.45 : Math.max(0, 1 - Math.hypot(me.x - this.root.position.x, me.z - this.root.position.z) / 22);
   }
 
+  private cling = 0;
+  private readonly wallFace = new THREE.Vector3(0, 0, 1);
+
+  /** Tips a wall-runner over, so that his feet meet the wall and his head points away from it. */
+  private lean(body: Creature) {
+    const k = this.cling;
+    if (k < 0.002) { body.root.position.set(0, 0, 0); return; }
+    // The wall's direction in the space of a body that is already turned to its yaw
+    const n = A.copy(this.wallFace).applyAxisAngle(B.set(0, 1, 0), -this.root.rotation.y), axis = D.set(n.z, 0, -n.x);
+    TILT.setFromAxisAngle(axis, k * 1.12);
+    body.root.quaternion.setFromAxisAngle(B, Math.PI).premultiply(TILT);
+    body.root.position.copy(n).multiplyScalar(-0.40 * k).setY(0.55 * k);
+  }
+
   /** The clip a creature should be playing. The slam and the boulder are stretched so that they land when the server says so. */
   private act(now: number, since: number, reveal: boolean): MotionInput["act"] {
     const { game, id } = this, on = (clip: string, time: number, length: number) =>
@@ -245,8 +266,10 @@ class Body {
     if (own) return own;
     const heave = m.second && play(m.second, now - (this.game.heaves.get(this.id) ?? -Infinity), m.second.windup);
     if (heave) return heave;
+    const swing = m.claws && this.game.swings.get(this.id);
+    if (swing && now - swing.at < 0.42) return on(m.claws![swing.count % 2], now - swing.at, 0.44);
     const thrown = now - (this.game.firedAt.get(this.id) ?? -Infinity);
-    if (thrown < m.throwFor) return { clip: m.throws[(this.game.throws.get(this.id) ?? 0) % m.throws.length], time: thrown, weight: Math.min(1, (m.throwFor - thrown) / 0.2), aims: true };
+    if (m.throws.length && thrown < m.throwFor) return { clip: m.throws[(this.game.throws.get(this.id) ?? 0) % m.throws.length], time: thrown, weight: Math.min(1, (m.throwFor - thrown) / 0.2), aims: true };
     return reveal && this.power ? on("roar", since * m.roar, 1.55 * m.roar) : undefined;
   }
   private readonly flames = new Map<string, Flame>();
@@ -401,12 +424,15 @@ interface Moves {
   second?: Move & { windup: number };
   /** Clips for thrown shots, in turn, and how long the arm stays up. */
   throws: string[]; throwFor: number;
+  /** Clips for strikes, in turn. */
+  claws?: string[];
   /** Speed of the clip played while transforming. */
   roar: number;
 }
 const MOVES: Partial<Record<AlienPowerId, Moves>> = {
   KILNBACK: { power: { clip: "cast", lands: 0.54, tail: 0.75 }, flare: { clip: "flare", lands: 0.875, tail: 0.75 }, throws: ["bolt_r", "bolt_l"], throwFor: 0.6, roar: 1 },
   DIAMONDHEAD: { power: { clip: "wall", from: 0.72, lands: 1.17, tail: 0.75 }, second: { clip: "swing", from: 0.3, lands: 0.62, tail: 0.7, windup: 0.3 }, throws: ["lance"], throwFor: 0.75, roar: 1.6 },
+  XLR8: { power: { clip: "dash", lands: 0.09, tail: 0.32 }, second: { clip: "cut", lands: 0.19, tail: 0.5, windup: 0.18 }, throws: [], throwFor: 0, claws: ["claw_r", "claw_l"], roar: 1 },
 };
 
 /** Where Infernix burns: the bone, and the width and height of the flame. */

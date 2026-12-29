@@ -1,17 +1,21 @@
-import { rayBody, rayWall, type RejectCode, type Vec3 } from "@last16/shared";
+import { rayBody, rayWall, type AlienPowerId, type RejectCode, type Vec3 } from "@last16/shared";
 import type { MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
 import { parseAbilityUse } from "../alien/AlienAbilityService";
-import { TOLLGAR_FISTS } from "../alien/AlienBalanceConfig";
+import { TOLLGAR_FISTS, VELOCYTE_CLAWS, XLR8_DASH } from "../alien/AlienBalanceConfig";
 import { RequestMemory } from "../alien/RequestMemory";
 import type { CombatService } from "./CombatService";
 
 interface Swing { aim: Vec3; endsAt: number }
+/** Aliens that strike instead of shooting. */
+const STRIKES: Partial<Record<AlienPowerId, { windupMs: number; cooldownMs: number; range: number; arcDeg: number; damage: number }>> = { TOLLGAR: TOLLGAR_FISTS, XLR8: VELOCYTE_CLAWS };
 
-/** Tollgar's fists: a short swing that lands on everyone in front, unless cover or a barrier is in the way. */
+/** Quadron's fists and Velocyte's claws: a short swing that lands on everyone in front, unless cover or a barrier is in the way. */
 export class MeleeService {
   private readonly swings = new Map<Actor, Swing>();
+  /** Whom each dash has cut so far. */
+  private readonly cuts = new WeakMap<object, Set<Actor>>();
   private readonly requests: RequestMemory;
 
   constructor(private readonly world: GameWorld, private readonly state: MatchState, private readonly combat: CombatService) {
@@ -27,14 +31,15 @@ export class MeleeService {
   private begin(actor: Actor, aim: Vec3): RejectCode | null {
     const now = this.world.now(), { avatar } = actor, flat = Math.hypot(aim.x, aim.z);
     if (!actor.alive) return "NOT_ALIVE";
-    if (actor.powerId !== "TOLLGAR") return "NO_CORE";
+    const strike = actor.powerId && STRIKES[actor.powerId];
+    if (!strike) return "NO_CORE";
     if (flat < 0.01) return "INVALID_TARGET";
     if (avatar.windupEndsAt > 0 || avatar.channelEndsAt > 0 || avatar.revealEndsAt > now) return "BUSY";
     if (actor.own.meleeReadyAt > now) return "ON_COOLDOWN";
-    const endsAt = now + TOLLGAR_FISTS.windupMs;
+    const endsAt = now + strike.windupMs;
     this.swings.set(actor, { aim: { x: aim.x / flat, y: 0, z: aim.z / flat }, endsAt });
     avatar.windupEndsAt = endsAt;
-    actor.own.meleeReadyAt = now + TOLLGAR_FISTS.cooldownMs;
+    actor.own.meleeReadyAt = now + strike.cooldownMs;
     sendNearby(this.world, actor.position, "combat:swing", { avatarId: actor.avatarId, position: actor.position });
     return null;
   }
@@ -51,12 +56,27 @@ export class MeleeService {
   tick(): void {
     const now = this.world.now();
     for (const [actor, swing] of this.swings) if (now >= swing.endsAt) this.land(actor, swing.aim, now);
+    for (const actor of this.world.actors()) if (actor.dash && actor.alive && actor.powerId === "XLR8") this.slice(actor, actor.dash, now);
+  }
+
+  /** Velocyte's dash cuts everyone he passes, once each. */
+  private slice(actor: Actor, dash: object, now: number) {
+    const done = this.cuts.get(dash) ?? this.cuts.set(dash, new Set()).get(dash)!, from = actor.position;
+    for (const target of this.world.actors()) {
+      const p = target.position;
+      if (target === actor || !target.alive || done.has(target) || Math.hypot(p.x - from.x, p.z - from.z) > XLR8_DASH.cutReach || Math.abs(p.y - from.y) > 1.5 || !this.world.hasLineOfSight(from, p)) continue;
+      done.add(target);
+      this.combat.enterCombat(actor, now);
+      actor.lastHitAt = now;
+      sendNearby(this.world, p, "combat:punch", { avatarId: actor.avatarId, position: { x: p.x, y: p.y + 1.1, z: p.z }, affected: [target.avatarId], barrier: false });
+      this.combat.damage(target, XLR8_DASH.cutDamage);
+    }
   }
 
   private land(actor: Actor, aim: Vec3, now: number) {
     this.stop(actor);
     this.combat.enterCombat(actor, now);
-    const { range, arcDeg, damage } = TOLLGAR_FISTS, from = actor.position, victims: Actor[] = [];
+    const { range, arcDeg, damage } = STRIKES[actor.powerId ?? "TOLLGAR"] ?? TOLLGAR_FISTS, from = actor.position, victims: Actor[] = [];
     const chest = { ...from, y: from.y + 1.1 };
     const blocked = (dir: Vec3, reach: number) => [...this.state.barriers.entries()].find(([, b]) => (rayWall(chest, dir, b) ?? Infinity) < reach)?.[0];
     const barriers = new Set<string>();

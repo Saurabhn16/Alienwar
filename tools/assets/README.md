@@ -18,3 +18,4 @@ Never run gltf-transform's `dedup()` on materials here. Textureless materials lo
 - `quadron.py` in Blender, then `creature-pack.mjs <in> <out>`: the four-armed alien and his clips.
 - `infernix.py` in Blender, then `creature-pack.mjs`: the fire alien. It uses `creature_lib.py`, meant for the aliens still to come.
 - `crystalon.py` in Blender, then `creature-pack.mjs`: the crystal alien. Shows how to move clips from one creature to another (`Rig.adopt`).
+- `velocyte.py` in Blender, then `creature-pack.mjs`: the speed alien. Shows how to animate legs with three segments from the feet up.

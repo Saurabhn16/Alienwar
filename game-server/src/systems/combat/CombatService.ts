@@ -26,7 +26,7 @@ export class CombatService {
   fire(shooter: Actor, aim: Vec3): void {
     const now = this.world.now(), { own, avatar } = shooter;
     if (!shooter.alive || avatar.revealEndsAt > now || own.reloadEndsAt > 0 || now < shooter.nextShotAt) return;
-    if (shooter.powerId === "TOLLGAR") return; // four fists, no gun
+    if (shooter.powerId === "TOLLGAR" || shooter.powerId === "XLR8") return; // fists and claws, no gun
     if (own.ammo === 0) return this.reload(shooter);
     const thrown = shooter.powerId === "KILNBACK" ? INFERNIX_BOLT : shooter.powerId === "DIAMONDHEAD" ? CRYSTALON_LANCE : undefined;
     if (thrown && avatar.windupEndsAt > 0) return;

@@ -55,8 +55,8 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
         <Ability game={game} revealing={!!reveal} />
         {game.fists ? (
           <div className="ammo">
-            <div><b>4</b><span>fists</span></div>
-            <div className="bar"><i style={{ width: `${100 - Math.max(0, Math.min(1, (own.meleeReadyAt - now) / 800)) * 100}%` }} /></div>
+            <div><b>{game.fists.count}</b><span>{game.fists.name}</span></div>
+            <div className="bar"><i style={{ width: `${100 - Math.max(0, Math.min(1, (own.meleeReadyAt - now) / game.fists.intervalMs)) * 100}%` }} /></div>
             <span>Click to strike</span>
           </div>
         ) : <div className="ammo">

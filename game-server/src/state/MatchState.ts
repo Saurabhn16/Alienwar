@@ -43,6 +43,9 @@ export class PlayerSchema extends Schema {
 export class AvatarSchema extends Schema {
   @type("number") x = 0;
   @type("number") y = 0;
+  /** Which way the wall faces that this avatar is running along, or zero. */
+  @type("int8") wallX = 0;
+  @type("int8") wallZ = 0;
   @type("number") z = 0;
   @type("number") yaw = 0;
   /** Where the body aims, in radians; positive looks down. For display only. */
