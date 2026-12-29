@@ -34,6 +34,9 @@ export class Creature {
   private readonly legs: boolean[] = [];
   /** From the hips up. Bodies differ in how many joints they have here. */
   private readonly spine: THREE.Object3D[];
+  /** What a body without legs trails instead of them. */
+  private readonly tail: THREE.Object3D[];
+  private readonly drift = { x: 0, z: 0 };
   private readonly clips = new Map<string, Clip>();
   private readonly gaitShape: Shape;
   private readonly actShape: Shape;
@@ -59,10 +62,11 @@ export class Creature {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) this.meshes.push(o as THREE.SkinnedMesh);
       if (!(o as THREE.Bone).isBone) return;
       this.byName.set(o.name, this.bones.length);
-      this.legs.push(o.name === "Hips" || /^[LR]Leg/.test(o.name));
+      this.legs.push(o.name === "Hips" || /^([LR]Leg|Tail)/.test(o.name));
       this.bones.push(o);
     });
     this.spine = ["Spine1", "Spine2", "Spine3"].flatMap((n) => (this.byName.has(n) ? [this.bone(n)] : []));
+    this.tail = this.bones.filter((b) => b.name.startsWith("Tail"));
     const shape = (): Shape => {
       const turns = new Float32Array(this.bones.length * 4);
       this.bones.forEach((b, i) => b.quaternion.toArray(turns, i * 4));
@@ -87,6 +91,7 @@ export class Creature {
   bone(name: string) { return this.bones[this.byName.get(name)!]; }
 
   private offsetOf(gait: string) {
+    if (this.tail.length) return 0;
     let best = -Infinity, at = 0;
     for (let i = 0; i < 32; i++) {
       this.sample(gait, i / 32, this.mix);
@@ -172,13 +177,14 @@ export class Creature {
     this.root.updateWorldMatrix(true, true);
     const facing = this.root.getWorldQuaternion(q());
     const about = (axis: THREE.Vector3, angle: number) => q().setFromAxisAngle(v().copy(axis).applyQuaternion(facing), angle);
-    if (Math.abs(this.legTurn) > 0.01) {
+    if (this.tail.length) this.float(dt, m, alive, about);
+    else if (Math.abs(this.legTurn) > 0.01) {
       turnWorld(hips, about(UP, this.legTurn));
       for (const b of this.spine) turnWorld(b, about(UP, -this.legTurn / this.spine.length));
     }
     // Crouching, landing and jumping bend the legs under recorded feet.
     const drop = 0.42 * this.crouch - this.dip;
-    if (alive && (drop > 0.005 || this.air > 0.02)) {
+    if (!this.tail.length && alive && (drop > 0.005 || this.air > 0.02)) {
       const feet = (["L", "R"] as const).map((s) => ({ s, at: this.bone(`${s}LegAnkle`).getWorldPosition(v()), turn: this.bone(`${s}LegAnkle`).getWorldQuaternion(q()) }));
       hips.position.y -= drop / this.form.size;
       hips.updateWorldMatrix(true, true);
@@ -202,6 +208,21 @@ export class Creature {
       Q.c.setFromEuler(EULER.set(m.pitch * 0.35, 0, 0));
       turnWorld(this.bone("Neck1"), Q.c.premultiply(facing).multiply(q().copy(facing).invert()));
       if (this.speed > 5.4 || m.dashing) turnWorld(this.spine[0], about(RIGHT, 0.16));
+    }
+  }
+
+  /** The clips drift straight ahead; this tips the body into any other direction and lets the tail hang behind it. */
+  private float(dt: number, m: MotionInput, alive: boolean, about: (axis: THREE.Vector3, angle: number) => THREE.Quaternion) {
+    this.drift.x = damp(this.drift.x, alive ? clamp(m.vx, -7, 7) : 0, 4, dt);
+    this.drift.z = damp(this.drift.z, alive ? clamp(m.vz, -7, 0) : 0, 4, dt);
+    const hips = this.bone("Hips"), bank = -this.drift.x * 0.045, back = this.drift.z * 0.1, sink = this.crouch * 0.4;
+    hips.position.y -= sink / this.form.size;
+    turnWorld(hips, about(FORWARD, bank));
+    turnWorld(hips, about(RIGHT, back * 0.6));
+    // Low down there is no room for the robe, so it bends away behind him.
+    for (const b of this.tail) {
+      turnWorld(b, about(RIGHT, (back * 1.4 + this.crouch * 1.5) / this.tail.length));
+      turnWorld(b, about(FORWARD, (bank * 1.8) / this.tail.length));
     }
   }
 }

@@ -36,7 +36,7 @@ export class Game {
   /** Crystal shards that broke since the last frame. */
   readonly shatters: Shatter[] = [];
   /** Fists that landed since the last frame, and when each avatar last swung, in page seconds. */
-  readonly punches: { position: Vec3; body: boolean; claws: boolean }[] = [];
+  readonly punches: { position: Vec3; body: boolean; power?: string; by?: string }[] = [];
   readonly swings = new Map<string, { at: number; count: number }>();
   /** When each avatar last began tearing up a boulder, in page seconds, and boulders that broke since the last frame. */
   readonly heaves = new Map<string, number>();
@@ -124,7 +124,7 @@ export class Game {
       const now = performance.now() / 1000, body = m.affected.length > 0;
       for (const id of m.affected) g.hurtAt.set(id, now);
       if (!body && !m.barrier) return;
-      if (g.punches.length < 16) g.punches.push({ position: m.position, body, claws: g.room.state.avatars.get(m.avatarId)?.powerId === "XLR8" });
+      if (g.punches.length < 16) g.punches.push({ position: m.position, body, power: g.room.state.avatars.get(m.avatarId)?.powerId, by: m.avatarId });
       playPunch(g.volumeAt(m.position));
       if (m.avatarId === g.avatarId && body) {
         g.hitAt = performance.now();
@@ -249,6 +249,7 @@ export class Game {
     if (!own) return undefined;
     if (power === "DIAMONDHEAD") return { label: "Shards", doing: "Throwing", readyAt: own.shardsReadyAt };
     if (power === "XLR8") return { label: "Blade", doing: "Slashing", readyAt: own.shardsReadyAt };
+    if (power === "GHOSTFREAK") return { label: "Phase", doing: "Phasing", readyAt: own.phaseReadyAt };
     if (power === "KILNBACK") return { label: "Erupt", doing: "Erupting", readyAt: own.eruptionReadyAt };
     if (power === "TOLLGAR") return { label: "Boulder", doing: "Lifting", readyAt: own.boulderReadyAt };
     return undefined;
@@ -261,7 +262,9 @@ export class Game {
     const { second } = this;
     if (!second || !this.crosshairAim) return;
     if (second.readyAt <= this.serverNow() && !this.me?.windupEndsAt) this.threwAt = performance.now();
-    this.room.send(second.label === "Boulder" ? "alien:boulder:throw" : second.label === "Erupt" ? "alien:eruption" : "alien:shards:throw", { requestId: this.requestId(), aim: this.crosshairAim() });
+    // Close to a wall the crosshair rests on a point well off to one side, so passing through goes by the way he faces.
+    const aim = second.label === "Phase" ? { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } : this.crosshairAim();
+    this.room.send(second.label === "Boulder" ? "alien:boulder:throw" : second.label === "Erupt" ? "alien:eruption" : second.label === "Phase" ? "alien:phase" : "alien:shards:throw", { requestId: this.requestId(), aim });
   }
 
   /** What the trigger uses up, for the counter: bullets, or the thrown kind some aliens have. */
@@ -276,6 +279,7 @@ export class Game {
   get fists(): { name: string; count: number; verb: string; intervalMs: number } | undefined {
     const power = this.reveals.has(this.avatarId) ? undefined : this.player?.core?.powerId;
     if (power === "TOLLGAR") return { name: "fists", count: 4, verb: "Punch", intervalMs: 800 };
+    if (power === "GHOSTFREAK") return { name: "hands", count: 2, verb: "Grasp", intervalMs: 750 };
     if (power === "XLR8") return { name: "claws", count: 2, verb: "Claw", intervalMs: 340 };
     return undefined;
   }
@@ -360,4 +364,5 @@ const REJECTIONS: Record<string, string> = {
   ALREADY_BONDED: "You already have a core",
   OUT_OF_RANGE: "Get closer",
   BUSY: "Not yet",
+  NO_WAY_THROUGH: "Nothing to pass through here",
 };

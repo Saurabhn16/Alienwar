@@ -7,7 +7,7 @@ export type BoxType = "DORMANT" | "UNSTABLE" | "SIGNAL";
 /** Every implemented alien. Names, rarity and player-facing text live here only. IDs are internal; the creatures are original designs. */
 export const ALIENS = {
   FEEDBACK: { name: "Arcmantle", rarity: "COMMON", summary: "Electric pulse that jams nearby enemies" },
-  GHOSTFREAK: { name: "Hollowmere", rarity: "COMMON", summary: "Fade from sight until you fire or sprint" },
+  GHOSTFREAK: { name: "Hollowmere", rarity: "COMMON", summary: "Drain with a touch, fade from sight, and pass through walls" },
   TOLLGAR: { name: "Quadron", rarity: "COMMON", summary: "Four fists instead of a gun. Slam the ground, and tear up boulders to hurl" },
   KILNBACK: { name: "Infernix", rarity: "UNCOMMON", summary: "Throw bolts of fire instead of shooting, hurl fireballs that leave the ground burning, and erupt when they get close" },
   XLR8: { name: "Velocyte", rarity: "UNCOMMON", summary: "Faster than anyone, with claws instead of a gun. Dash through enemies to cut them, and hold jump beside a wall to run along it" },
@@ -19,7 +19,7 @@ export type AlienLevel = 1 | 2 | 3;
 
 export type RejectCode =
   | "NOT_ALIVE" | "WRONG_PHASE" | "ALREADY_BONDED" | "NO_CORE" | "BOX_CONSUMED" | "BOX_BUSY"
-  | "OUT_OF_RANGE" | "NO_LINE_OF_SIGHT" | "ON_COOLDOWN" | "BUSY" | "INVALID_TARGET"
+  | "OUT_OF_RANGE" | "NO_LINE_OF_SIGHT" | "ON_COOLDOWN" | "BUSY" | "INVALID_TARGET" | "NO_WAY_THROUGH"
   | "INSUFFICIENT_ENERGY" | "LEVEL_CAPPED" | "BAD_REQUEST";
 
 export type EnergySource = "FIRST_CORE" | "UNSTABLE_BOX" | "SIGNAL_BOX";

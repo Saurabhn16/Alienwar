@@ -13,6 +13,8 @@ export class Actor {
   dash?: { dx: number; dz: number; speed: number; remainingMs: number };
   /** Being thrown by someone else. Movement keys still work, but a dash does not survive it. */
   push?: { dx: number; dz: number; speed: number; remainingMs: number };
+  /** On the way through a wall, which does not stop him. */
+  phase?: { dx: number; dz: number; speed: number; remainingMs: number };
   windupMoveScale = 1;
   /** Upward speed while jumping. */
   rise = 0;
@@ -58,7 +60,7 @@ export class Actor {
     this.avatar.powerId = powerId;
     this.avatar.level = core.level;
     this.recharges = [];
-    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = 0;
+    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = this.own.phaseReadyAt = 0;
     return core;
   }
 

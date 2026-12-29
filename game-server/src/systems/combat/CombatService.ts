@@ -26,7 +26,7 @@ export class CombatService {
   fire(shooter: Actor, aim: Vec3): void {
     const now = this.world.now(), { own, avatar } = shooter;
     if (!shooter.alive || avatar.revealEndsAt > now || own.reloadEndsAt > 0 || now < shooter.nextShotAt) return;
-    if (shooter.powerId === "TOLLGAR" || shooter.powerId === "XLR8") return; // fists and claws, no gun
+    if (shooter.powerId === "TOLLGAR" || shooter.powerId === "XLR8" || shooter.powerId === "GHOSTFREAK") return; // these use their hands
     if (own.ammo === 0) return this.reload(shooter);
     const thrown = shooter.powerId === "KILNBACK" ? INFERNIX_BOLT : shooter.powerId === "DIAMONDHEAD" ? CRYSTALON_LANCE : undefined;
     if (thrown && avatar.windupEndsAt > 0) return;
@@ -80,8 +80,15 @@ export class CombatService {
     own.reloadEndsAt = now + BLASTER.reloadMs * (quick ? FEEDBACK_PASSIVE.reloadScale : 1);
   }
 
+  /** An attack other than a shot shows where the attacker is, too. */
+  giveAway(attacker: Actor): void { this.hooks.onFired(attacker); }
+
+  heal(actor: Actor, amount: number): void {
+    if (actor.alive) actor.own.health = Math.min(VITALS.health, actor.own.health + amount);
+  }
+
   damage(victim: Actor, amount: number): void {
-    if (!victim.alive || !(amount > 0)) return;
+    if (!victim.alive || victim.avatar.phasing || !(amount > 0)) return;
     if (victim.powerId === "TOLLGAR") amount *= TOLLGAR_PASSIVE.damageScale;
     const { own } = victim, absorbed = Math.min(own.shield, amount);
     own.shield -= absorbed;

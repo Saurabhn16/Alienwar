@@ -10,6 +10,7 @@ import { AlienCoreService, type RollLogEntry } from "../systems/alien/AlienCoreS
 import { AlienEvolutionService } from "../systems/alien/AlienEvolutionService";
 import { CombatService } from "../systems/combat/CombatService";
 import { FireService } from "../systems/combat/FireService";
+import { PhaseService } from "../systems/alien/PhaseService";
 import { AlienCounterplayService } from "../systems/alien/AlienCounterplayService";
 import { BoulderService } from "../systems/combat/BoulderService";
 import { InfernoService } from "../systems/combat/InfernoService";
@@ -101,6 +102,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
 
   private readonly shards = new ShardService(this.world, this.state, this.combat);
 
+  private readonly phases = new PhaseService(this.world);
   private readonly melee = new MeleeService(this.world, this.state, this.combat);
 
   private readonly boulders = new BoulderService(this.world, this.state, this.combat, new AlienCounterplayService());
@@ -132,6 +134,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     onAlien("alien:shards:throw", (actor, raw) => this.shards.use(actor, raw));
     onAlien("alien:melee:strike", (actor, raw) => this.melee.use(actor, raw));
     onAlien("alien:boulder:throw", (actor, raw) => this.boulders.use(actor, raw));
+    onAlien("alien:phase", (actor, raw) => this.phases.use(actor, raw));
     onAlien("alien:eruption", (actor, raw) => this.inferno.erupt(actor, raw));
     onAlien("alien:box:open", (actor, raw) => this.cores.open(actor, raw));
     if (MatchRoom.debugCommands) this.registerDebugCommands();
@@ -163,6 +166,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.abilities.remove(session.actor);
     this.shards.remove(session.actor);
     this.melee.remove(session.actor);
+    this.phases.remove(session.actor);
     this.boulders.remove(session.actor);
     this.inferno.remove(session.actor);
     this.cores.remove(session.actor);
@@ -189,6 +193,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.fire.tick(dtMs);
     this.shards.tick(dtMs);
     this.melee.tick();
+    this.phases.tick();
     this.boulders.tick(dtMs);
     this.inferno.tick(dtMs);
     this.abilities.tick();
@@ -200,6 +205,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.abilities.stop(actor);
     this.shards.stop(actor);
     this.melee.stop(actor);
+    this.phases.stop(actor);
     this.boulders.stop(actor);
     this.inferno.stop(actor);
     this.cores.cancel(actor);
@@ -260,7 +266,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     });
     on("resetCooldown", (actor) => {
       this.abilities.cooldowns.reset(actor);
-      actor.own.shardsReadyAt = actor.own.meleeReadyAt = actor.own.boulderReadyAt = actor.own.eruptionReadyAt = 0;
+      actor.own.shardsReadyAt = actor.own.meleeReadyAt = actor.own.boulderReadyAt = actor.own.eruptionReadyAt = actor.own.phaseReadyAt = 0;
     });
     on("kill", (actor) => this.combat.damage(actor, 1_000));
     on("respawn", (actor) => {

@@ -3,15 +3,15 @@ import type { MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
 import { parseAbilityUse } from "../alien/AlienAbilityService";
-import { TOLLGAR_FISTS, VELOCYTE_CLAWS, XLR8_DASH } from "../alien/AlienBalanceConfig";
+import { HOLLOWMERE_GRASP, TOLLGAR_FISTS, VELOCYTE_CLAWS, XLR8_DASH } from "../alien/AlienBalanceConfig";
 import { RequestMemory } from "../alien/RequestMemory";
 import type { CombatService } from "./CombatService";
 
-interface Swing { aim: Vec3; endsAt: number }
+interface Swing { aim: Vec3; endsAt: number; ambush: boolean }
 /** Aliens that strike instead of shooting. */
-const STRIKES: Partial<Record<AlienPowerId, { windupMs: number; cooldownMs: number; range: number; arcDeg: number; damage: number }>> = { TOLLGAR: TOLLGAR_FISTS, XLR8: VELOCYTE_CLAWS };
+const STRIKES: Partial<Record<AlienPowerId, { windupMs: number; cooldownMs: number; range: number; arcDeg: number; damage: number }>> = { TOLLGAR: TOLLGAR_FISTS, XLR8: VELOCYTE_CLAWS, GHOSTFREAK: HOLLOWMERE_GRASP };
 
-/** Quadron's fists and Velocyte's claws: a short swing that lands on everyone in front, unless cover or a barrier is in the way. */
+/** Quadron's fists, Velocyte's claws and Hollowmere's grasp: a short swing that lands on everyone in front, unless cover or a barrier is in the way. */
 export class MeleeService {
   private readonly swings = new Map<Actor, Swing>();
   /** Whom each dash has cut so far. */
@@ -34,10 +34,11 @@ export class MeleeService {
     const strike = actor.powerId && STRIKES[actor.powerId];
     if (!strike) return "NO_CORE";
     if (flat < 0.01) return "INVALID_TARGET";
-    if (avatar.windupEndsAt > 0 || avatar.channelEndsAt > 0 || avatar.revealEndsAt > now) return "BUSY";
+    if (avatar.windupEndsAt > 0 || avatar.channelEndsAt > 0 || avatar.revealEndsAt > now || actor.phase) return "BUSY";
     if (actor.own.meleeReadyAt > now) return "ON_COOLDOWN";
     const endsAt = now + strike.windupMs;
-    this.swings.set(actor, { aim: { x: aim.x / flat, y: 0, z: aim.z / flat }, endsAt });
+    this.swings.set(actor, { aim: { x: aim.x / flat, y: 0, z: aim.z / flat }, endsAt, ambush: avatar.opacity < 100 });
+    this.combat.giveAway(actor);
     avatar.windupEndsAt = endsAt;
     actor.own.meleeReadyAt = now + strike.cooldownMs;
     sendNearby(this.world, actor.position, "combat:swing", { avatarId: actor.avatarId, position: actor.position });
@@ -55,7 +56,7 @@ export class MeleeService {
 
   tick(): void {
     const now = this.world.now();
-    for (const [actor, swing] of this.swings) if (now >= swing.endsAt) this.land(actor, swing.aim, now);
+    for (const [actor, swing] of this.swings) if (now >= swing.endsAt) this.land(actor, swing, now);
     for (const actor of this.world.actors()) if (actor.dash && actor.alive && actor.powerId === "XLR8") this.slice(actor, actor.dash, now);
   }
 
@@ -73,10 +74,10 @@ export class MeleeService {
     }
   }
 
-  private land(actor: Actor, aim: Vec3, now: number) {
+  private land(actor: Actor, { aim, ambush }: Swing, now: number) {
     this.stop(actor);
     this.combat.enterCombat(actor, now);
-    const { range, arcDeg, damage } = STRIKES[actor.powerId ?? "TOLLGAR"] ?? TOLLGAR_FISTS, from = actor.position, victims: Actor[] = [];
+    const ghost = actor.powerId === "GHOSTFREAK", { range, arcDeg, damage: base } = STRIKES[actor.powerId ?? "TOLLGAR"] ?? TOLLGAR_FISTS, damage = ghost && ambush ? base * HOLLOWMERE_GRASP.ambushScale : base, from = actor.position, victims: Actor[] = [];
     const chest = { ...from, y: from.y + 1.1 };
     const blocked = (dir: Vec3, reach: number) => [...this.state.barriers.entries()].find(([, b]) => (rayWall(chest, dir, b) ?? Infinity) < reach)?.[0];
     const barriers = new Set<string>();
@@ -98,6 +99,10 @@ export class MeleeService {
       avatarId: actor.avatarId, position: { x: from.x + aim.x * 1.3, y: from.y + 1.2, z: from.z + aim.z * 1.3 }, affected: victims.map((v) => v.avatarId), barrier: barriers.size > 0,
     });
     if (victims.length) actor.lastHitAt = now;
-    for (const victim of victims) this.combat.damage(victim, damage);
+    for (const victim of victims) {
+      const before = victim.own.health + victim.own.shield;
+      this.combat.damage(victim, damage);
+      if (ghost) this.combat.heal(actor, (before - victim.own.health - victim.own.shield) * HOLLOWMERE_GRASP.drain);
+    }
   }
 }

@@ -35,7 +35,7 @@ const HAZE = "#8b8f8c";
 const SUN = new THREE.Vector3(38, 46, 26);
 const { damp, clamp, smoothstep } = THREE.MathUtils;
 
-export function Scene({ game }: { game: Game }) {
+export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
   return (
     <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={1} camera={{ fov: 62, near: 0.08, far: 320, position: [0, 6, 12] }}
       gl={{ antialias: SMALL_DEVICE, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.92 }}>
@@ -43,7 +43,7 @@ export function Scene({ game }: { game: Game }) {
       <City />
       <Entities game={game} />
       <Controls game={game} />
-      <Warmup />
+      <Warmup onReady={onReady} />
       <Picture />
     </Canvas>
   );
@@ -51,6 +51,8 @@ export function Scene({ game }: { game: Game }) {
 
 /** Set while the graphics card cannot keep up at full resolution. */
 let strained = false;
+/** False while shaders are being built and nothing is drawn yet. */
+let prepared = false;
 
 /** Low sun through dust. Only the area around the player is given shadows, so they stay sharp. */
 function Atmosphere({ game }: { game: Game }) {
@@ -94,7 +96,7 @@ function Atmosphere({ game }: { game: Game }) {
  * Draws every body once, too small to see, while the player is joining, so that the first transformation of a
  * match does not stutter. It goes through the real render because shaders depend on the lights and the target.
  */
-function Warmup() {
+function Warmup({ onReady }: { onReady: () => void }) {
   const { scene } = useThree();
   const frames = useRef(0);
   const bodies = useMemo(() => { const g = warmupMeshes(); g.scale.setScalar(1e-4); return g; }, []);
@@ -107,7 +109,7 @@ function Warmup() {
       for (const o of bodies.children) ((o as THREE.Mesh).material as THREE.Material).dispose();
     };
   }, [scene, bodies]);
-  useFrame(() => { if (++frames.current === 4) scene.remove(bodies); });
+  useFrame(() => { if (prepared && ++frames.current === 4) { scene.remove(bodies); onReady(); } });
   return null;
 }
 
@@ -156,9 +158,26 @@ function Picture() {
     composer?.c.setSize(size.width, size.height);
   };
   useEffect(apply, [composer, gl, size]);
+  const preparing = useRef(false);
+  useEffect(() => () => { prepared = false; }, []);
+  /**
+   * Starts every shader at once and waits. Drawing without this would build them one after another, which can
+   * freeze a laptop for half a minute. The target is set because shaders depend on what they draw into.
+   */
+  const prepare = () => {
+    if (preparing.current) return;
+    preparing.current = true;
+    gl.debug.checkShaderErrors = import.meta.env.DEV;
+    const done = () => { prepared = true; };
+    gl.setRenderTarget(composer?.c.renderTarget1 ?? null);
+    gl.compileAsync(scene, camera).then(done, done);
+    gl.setRenderTarget(null);
+    setTimeout(done, 25_000); // better a stutter than a curtain that never lifts
+  };
   // Lets automated checks count what is drawn during development.
   if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __scene: scene });
   useFrame((state, dt) => {
+    if (!prepared) return prepare();
     const t = timing.current;
     if (dt < 0.25) { t.frames++; t.time += dt; }
     if (t.time > 1.5) {
@@ -217,7 +236,10 @@ function Entities({ game }: { game: Game }) {
     for (const s of game.punches.splice(0)) {
       const at = new THREE.Vector3(s.position.x, s.position.y, s.position.z);
       fx.emit({ at, count: 12, color: "#8b8378", size: 0.14, grow: 1.1, life: 0.45, speed: 2.2, alpha: 0.35 });
-      fx.emit({ at, count: s.claws ? 16 : 10, color: s.claws ? SPECIES.XLR8.glow : SLAM_COLOR, size: s.claws ? 0.04 : 0.05, life: 0.22, speed: s.claws ? 5.5 : 4, glow: true });
+      fx.emit({ at, count: s.power === "XLR8" ? 16 : 10, color: s.power === "XLR8" || s.power === "GHOSTFREAK" ? SPECIES[s.power].glow : SLAM_COLOR, size: s.power === "XLR8" ? 0.04 : 0.05, life: 0.22, speed: s.power === "XLR8" ? 5.5 : 4, glow: true });
+      // What Hollowmere drains flies back to him.
+      const to = s.power === "GHOSTFREAK" && s.body && state.avatars.get(s.by!);
+      if (to) for (let i = 0; i < 18; i++) fx.emit({ at: at.clone().add(P.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)), count: 1, color: SPECIES.GHOSTFREAK.glow, size: 0.05, life: 0.45 + Math.random() * 0.25, push: new THREE.Vector3(to.x - at.x, to.y + 1.3 - at.y, to.z - at.z).multiplyScalar(2.6), speed: 0.4, glow: true });
     }
     fx.update(Math.min(dt, 0.1), camera);
     refresh([
@@ -688,10 +710,10 @@ function Controls({ game }: { game: Game }) {
     camera.rotation.set(-game.pitch + game.kick + wobble(), game.yaw + wobble(), 0, "YXZ");
 
     // First out to the shoulder, then back; each leg stops at walls.
-    const right = P.set(1, 0, 0).applyEuler(camera.rotation).clone(), out = Math.min(v.side, clearance(f, right, v.side));
+    const right = P.set(1, 0, 0).applyEuler(camera.rotation).clone(), out = me.phasing ? v.side : Math.min(v.side, clearance(f, right, v.side));
     const pivot = f.clone().addScaledVector(right, out);
     pivot.y += v.up;
-    const back = new THREE.Vector3(0, 0, 1).applyEuler(camera.rotation), free = clearance(pivot, back, v.back);
+    const back = new THREE.Vector3(0, 0, 1).applyEuler(camera.rotation), free = me.phasing ? v.back : clearance(pivot, back, v.back);
     // Snaps in at once so nothing is ever clipped, but eases back out.
     v.free = free < v.free ? free : damp(v.free, free, 6, dt);
     camera.position.copy(pivot).addScaledVector(back, v.free);

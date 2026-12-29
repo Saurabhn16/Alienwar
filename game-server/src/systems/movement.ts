@@ -1,6 +1,6 @@
 import { GRAVITY, JUMP_SPEED, moveBy, stepMovement, wallBeside, type MoveInput } from "@last16/shared";
 import type { Actor } from "./alien/Actor";
-import { GHOSTFREAK_NOISE, VELOCYTE_WALL as WALL } from "./alien/AlienBalanceConfig";
+import { GHOSTFREAK_NOISE, HOLLOWMERE_FLOAT, VELOCYTE_WALL as WALL } from "./alien/AlienBalanceConfig";
 
 /** Jumps start only from the ground, and never while crouched or transforming. */
 function jump(actor: Actor, input: MoveInput, now: number, dtSec: number) {
@@ -9,6 +9,7 @@ function jump(actor: Actor, input: MoveInput, now: number, dtSec: number) {
   if (avatar.y === 0 && actor.rise === 0) return;
   avatar.y += actor.rise * dtSec - (GRAVITY * dtSec * dtSec) / 2;
   actor.rise -= GRAVITY * dtSec;
+  if (actor.powerId === "GHOSTFREAK" && input.jump) actor.rise = Math.max(actor.rise, -HOLLOWMERE_FLOAT.fallSpeed);
   if (avatar.y <= 0) avatar.y = actor.rise = 0;
 }
 
@@ -47,6 +48,16 @@ export function moveActor(actor: Actor, input: MoveInput, now: number, dtMs: num
   const onWall = wallRun(actor, pos, input, now, dtMs);
   if (onWall) {
     // Already moved
+  } else if (actor.phase) {
+    const step = Math.min(dtMs, actor.phase.remainingMs), length = (actor.phase.speed * step) / 1000;
+    pos.x += actor.phase.dx * length;
+    pos.z += actor.phase.dz * length;
+    actor.push = undefined;
+    actor.phase.remainingMs -= step;
+    if (actor.phase.remainingMs <= 1e-6) {
+      actor.phase = undefined;
+      avatar.phasing = false;
+    }
   } else if (actor.dash) {
     const step = Math.min(dtMs, actor.dash.remainingMs), length = (actor.dash.speed * step) / 1000;
     moveBy(pos, actor.dash.dx * length, actor.dash.dz * length);

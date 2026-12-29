@@ -22,7 +22,8 @@ Asset preview: `docs/screenshots/phase1/asset-preview.jpg`. In-game pictures are
 | Infernix, the fire alien (was Kilnback) | `infernix.glb` | **Done** | Plated demon body, own skeleton, 12 clips, lava seams, live flames; throws fire instead of shooting |
 | Crystalon, the crystal alien (was Basaltor), his wall and shards | `crystalon.glb`, `world/crystal.ts` | **Done** | Own skeleton, 11 clips, 56 modelled crystals; fires lances instead of bullets |
 | Velocyte, the speed alien (was Skirr) | `velocyte.glb` | **Done** | Lean three-jointed legs, own skeleton, 11 clips made for him; claws, cutting dash, air blade and wall-running |
-| Two other alien bodies, Arcmantle and Hollowmere | `*.glb`, from `aliens.mjs` | To do | See below. They are GLB files, but sculpted in code on the human skeleton with the human's motion |
+| Hollowmere, the ghost alien | `hollowmere.glb` | **Done** | No legs: a robe on a chain of tail bones, own skeleton, 11 clips made for him; a draining grasp, the cloak, passing through walls, and floating |
+| The other alien body, Arcmantle | `arcmantle.glb`, from `aliens.mjs` | To do | See below. It is a GLB file, but sculpted in code on the human skeleton with the human's motion |
 | Power line cables | `wires()` | Keep | A cable is a tube |
 | Rings, pulses, flames, tracers | `Scene.tsx`, `fx.ts` | Keep | Effects, not objects |
 

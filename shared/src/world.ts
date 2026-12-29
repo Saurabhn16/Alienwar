@@ -113,6 +113,21 @@ export function wallBeside(pos: Vec3, reach: number, atLeast: number): { nx: num
   return null;
 }
 
+const isOpen = (x: number, z: number) => Math.abs(x) <= ARENA_HALF - PLAYER_RADIUS && Math.abs(z) <= ARENA_HALF - PLAYER_RADIUS
+  && !OBSTACLES.some((o) => Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2)) < PLAYER_RADIUS);
+
+/** How far a body must travel to come out behind what stands within `reach` of it, or null if that is more than `most` or there is nothing to pass. */
+export function throughWall(pos: Vec3, dx: number, dz: number, reach: number, most: number): number | null {
+  let met = false;
+  for (let d = 0.1; d <= most; d += 0.1) {
+    const open = isOpen(pos.x + dx * d, pos.z + dz * d);
+    if (open && met) return d;
+    if (!open) met = true;
+    else if (d > reach) return null;
+  }
+  return null;
+}
+
 /** Distance along `dir` at which a ray enters an obstacle, or null. 0 means it starts inside. */
 function rayObstacle(from: Vec3, dir: Vec3, o: Obstacle): number | null {
   let t0 = 0, t1 = Infinity;

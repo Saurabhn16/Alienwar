@@ -25,9 +25,9 @@ test("A4 Ghostfreak: fades after the windup, never fully, for the configured tim
   }
 });
 
-test("Ghostfreak: firing, sprinting, being hit and dying each end the cloak; walking does not", () => {
+test("Ghostfreak: striking, sprinting, being hit and dying each end the cloak; walking does not", () => {
   const breakers: Record<string, (w: ReturnType<typeof createWorld>, a: any) => void> = {
-    firing: (w, a) => w.combat.fire(a, { x: 1, y: 0, z: 0 }),
+    striking: (w, a) => w.strike(a),
     sprinting: (w, a) => w.run(TICK, new Map([[a, { ...IDLE, mx: 1, sprint: true }]])),
     hit: (w, a) => w.combat.damage(a, 1),
     dying: (w, a) => w.combat.damage(a, 1_000),

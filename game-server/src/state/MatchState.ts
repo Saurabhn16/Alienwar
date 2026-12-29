@@ -24,6 +24,8 @@ export class PrivateSchema extends Schema {
   @view() @type("number") boulderReadyAt = 0;
   /** When fire can burst from the ground again. */
   @view() @type("number") eruptionReadyAt = 0;
+  /** When Hollowmere can pass through a wall again. */
+  @view() @type("number") phaseReadyAt = 0;
   /** The guaranteed core. Empty id means there is none. */
   @view() @type("string") personalBoxId = "";
   @view() @type("number") personalBoxX = 0;
@@ -55,6 +57,8 @@ export class AvatarSchema extends Schema {
   @type("boolean") crouching = false;
   /** Percent. Below 100 while cloaked, never 0. */
   @type("uint8") opacity = 100;
+  /** Inside a wall, or on the way into or out of it. */
+  @type("boolean") phasing = false;
   /** Footstep loudness in percent. */
   @type("uint8") noise = 100;
   @type("string") powerId = "";

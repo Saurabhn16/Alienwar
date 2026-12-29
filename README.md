@@ -5,13 +5,13 @@ THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Mile
 | On screen | ID in the code | Power |
 |---|---|---|
 | Arcmantle | `FEEDBACK` | pulse |
-| Hollowmere | `GHOSTFREAK` | cloak |
+| Hollowmere | `GHOSTFREAK` | a grasp that drains health instead of the gun, a cloak that doubles the first strike, F passes through a wall, and holding jump floats down |
 | Quadron | `TOLLGAR` | four fists instead of the gun, ground slam that throws enemies back, and a boulder on F |
 | Infernix | `KILNBACK` | throws fire bolts instead of shooting, fireball that leaves burning ground, and an eruption on F |
 | Velocyte | `XLR8` | claws instead of the gun, a dash that cuts, a blade of air on F, and hold jump beside a wall to run along it |
 | Crystalon | `DIAMONDHEAD` | fires crystal lances instead of bullets, wall, and a fan of shards on F |
 
-Controls: WASD move, Shift sprint, Space jump, C crouch, left click fire, right click aim, R reload, Q alien power, F second attack (Crystalon, Quadron, Infernix, Velocyte), E open.
+Controls: WASD move, Shift sprint, Space jump, C crouch, left click fire, right click aim, R reload, Q alien power, F second attack (Crystalon, Quadron, Infernix, Velocyte, Hollowmere), E open.
 
     npm install
     npm run dev        # server on :2567, game on http://localhost:5173

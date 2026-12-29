@@ -3,7 +3,7 @@ THE LAST 16 - asset credits
 Skeleton and motion capture: Microsoft Rocketbox Avatar Library
 https://github.com/microsoft/Microsoft-Rocketbox
 Changed: retargeted, simplified and compressed.
-Two alien bodies are original sculpts that use the same skeleton and motion capture.
+One alien body is an original sculpt that uses the same skeleton and motion capture.
 
 MIT License
 
@@ -54,3 +54,5 @@ Crystalon, motion: "Low-poly orc" by Riltariki, https://sketchfab.com/3d-models/
 Changed: simplified and repainted, crystals, eyes, core and new animations added; the orc's clips moved to this body.
 Velocyte: "Lizardman" by DJMaesen, https://sketchfab.com/3d-models/a710eb3eaeab4200a2ff83abc9b0c4db
 Changed: smoothed and repainted; crest, fins, eyes, core and all animations added.
+Hollowmere: "Lich" by Spinnee, https://sketchfab.com/3d-models/lich-4ad4ece50273473ba1d843797b8f4fa6
+Changed: eyeball removed, smoothed, reshaped and repainted; eyes, torn cloth and all animations added.

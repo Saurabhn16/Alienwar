@@ -120,7 +120,10 @@ export interface AlienPowerDefinition<P extends object = Record<string, number>>
 
 ### GHOSTFREAK (Common, stealth)
 - **Passive:** crouched footsteps are heard at 50% of normal distance.
-- **Active:** model fades to partial opacity and footsteps quieten by 60%. Firing, sprinting or taking damage ends it. Always leaves a visible shimmer.
+- **Active:** model fades to partial opacity and footsteps quieten by 60%. Striking, sprinting or taking damage ends it. Always leaves a visible shimmer.
+- **Instead of the gun:** a grasp with 3 m reach, 24 damage every 0.75 s. Half of the damage comes back as health. Out of the cloak it does double.
+- **Phase (F):** passes through a wall within 2 m, up to 13 m, if there is open ground behind it. 0.35 s windup, 10 s cooldown. He cannot be hurt inside.
+- **Float:** sinks at 1 m/s while jump is held.
 
 | Windup | Duration | Opacity | Cooldown |
 |---|---|---|---|

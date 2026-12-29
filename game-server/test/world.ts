@@ -3,6 +3,7 @@ import { AvatarSchema, BarrierSchema, MatchState, PlayerSchema } from "../src/st
 import type { GameWorld } from "../src/systems/alien/AbilityHandler";
 import { Actor } from "../src/systems/alien/Actor";
 import { AlienAbilityService } from "../src/systems/alien/AlienAbilityService";
+import { PhaseService } from "../src/systems/alien/PhaseService";
 import { AlienCounterplayService } from "../src/systems/alien/AlienCounterplayService";
 import { BoulderService } from "../src/systems/combat/BoulderService";
 import { CombatService } from "../src/systems/combat/CombatService";
@@ -35,10 +36,11 @@ export function createWorld() {
   const combat = new CombatService(world, state, {
     onFired: (a) => abilities.interrupt(a, "FIRED"),
     onDamaged: (a) => abilities.interrupt(a, "DAMAGED"),
-    onEliminated: (a) => { abilities.stop(a); shards.stop(a); melee.stop(a); boulders.stop(a); inferno.stop(a); },
+    onEliminated: (a) => { abilities.stop(a); shards.stop(a); melee.stop(a); phases.stop(a); boulders.stop(a); inferno.stop(a); },
     throwBolt: (a, dir) => (a.powerId === "DIAMONDHEAD" ? shards.throwLance(a, dir) : inferno.throwBolt(a, dir)),
   }, () => 0);
   const shards = new ShardService(world, state, combat);
+  const phases = new PhaseService(world);
   const melee = new MeleeService(world, state, combat);
   const boulders = new BoulderService(world, state, combat, new AlienCounterplayService());
   const fire = new FireService(world, state, combat);
@@ -59,6 +61,7 @@ export function createWorld() {
     cast(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { abilities.use(actor, { requestId: `r${requests++}`, aim }); },
     throwShards(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { shards.use(actor, { requestId: `r${requests++}`, aim }); },
     strike(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { melee.use(actor, { requestId: `r${requests++}`, aim }); },
+    phase(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { phases.use(actor, { requestId: `r${requests++}`, aim }); },
     hurl(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { boulders.use(actor, { requestId: `r${requests++}`, aim }); },
     erupt(actor: Actor) { inferno.erupt(actor, { requestId: `r${requests++}`, aim: { x: 1, y: 0, z: 0 } }); },
     /** Runs whole server ticks. */
@@ -71,6 +74,7 @@ export function createWorld() {
         fire.tick(dt);
         shards.tick(dt);
         melee.tick();
+        phases.tick();
         boulders.tick(dt);
         inferno.tick(dt);
         abilities.tick();

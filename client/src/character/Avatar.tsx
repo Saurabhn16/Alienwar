@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { RARITY_COLORS, type Game, type Telegraph } from "../game";
 import type { Effects } from "../fx";
-import { playLand, playStep } from "../sound";
+import { playDrift, playLand, playStep } from "../sound";
 import { rockMesh } from "../world/kit";
 import { Creature } from "./creature";
 import { Flame } from "./flames";
@@ -71,8 +71,8 @@ class Body {
     this.alien = s.creature ? new Creature(s.body, s) : new Rig(s.body, s);
     this.dress(this.alien, s.creature ? (m) => creatureMaterial(m, this.uniforms) : () => alienMaterial(s, this.uniforms));
     this.root.add(this.alien.root);
-    if (power === "KILNBACK") for (const [bone, width, height] of FIRE) {
-      const f = new Flame(width, height);
+    for (const [bone, width, height] of power === "KILNBACK" ? FIRE : power === "GHOSTFREAK" ? WISP : []) {
+      const f = new Flame(width, height, power === "GHOSTFREAK");
       this.flames.set(bone, f);
       this.root.add(f.mesh);
     }
@@ -99,7 +99,7 @@ class Body {
       this.velocity.x = damp(this.velocity.x, (x - root.position.x) / dt, 13, dt);
       this.velocity.z = damp(this.velocity.z, (z - root.position.z) / dt, 13, dt);
     }
-    if (this.height > 0.12 && y < 0.05 && a.alive) {
+    if (this.height > 0.12 && y < 0.05 && a.alive && this.power !== "GHOSTFREAK") {
       const heavy = this.power ? SPECIES[this.power].weight : 0.35;
       fx.emit({ at: A.set(x, 0.05, z), count: 4 + Math.round(heavy * 8), color: "#857c70", size: 0.18, grow: 0.9, life: 0.6, speed: 1 + heavy, alpha: 0.25 });
       playLand(this.loudness(mine) * (0.5 + heavy * 0.5));
@@ -173,12 +173,14 @@ class Body {
     if (creature) this.lean(creature);
     this.arm(shown, dt, a.alive, species?.gunScale ?? 1);
     if (creature && this.power === "TOLLGAR") this.lift(creature, now, a.alive);
-    if (creature && this.flames.size) this.burn(creature, now, dt, a.alive ? morph * (a.opacity / 100) : Math.max(0, 1 - motion.dead / 1.2), !!casting);
+    if (creature && this.flames.size) this.burn(creature, now, dt, a.alive ? morph * (this.power === "GHOSTFREAK" && a.opacity < 100 ? 0 : a.opacity / 100) : Math.max(0, 1 - motion.dead / 1.2), !!casting);
     this.transformEffects(dt, { charging, gathering, since, reveal: !!reveal, x, z });
-    this.cloak(a.opacity, now);
+    this.cloak(a.phasing ? 30 : a.opacity, now);
+    if (a.phasing && dt > 0) for (let i = 0; i < 6; i++) fx.emit({ at: A.set(x + (Math.random() - 0.5) * 0.7, root.position.y + Math.random() * 2, z + (Math.random() - 0.5) * 0.7), count: 1, color: SPECIES.GHOSTFREAK.glow, size: 0.05, life: 0.7, speed: 0.3, glow: true, alpha: 0.7 });
     if (shown.steps !== this.steps) {
       this.steps = shown.steps;
-      if (a.alive && root.position.y < 0.05) {
+      if (a.alive && this.power === "GHOSTFREAK") playDrift((a.noise / 100) * this.loudness(mine));
+      else if (a.alive && root.position.y < 0.05) {
         const sprint = speed > 5.4;
         playStep((a.noise / 100) * this.loudness(mine), species?.weight ?? 0.3);
         if (sprint && a.opacity === 100) fx.emit({ at: A.set(x, 0.04, z), count: 2, color: "#8a8175", size: 0.1, grow: 0.5, life: 0.5, speed: 0.35, alpha: 0.18 });
@@ -267,7 +269,8 @@ class Body {
     const heave = m.second && play(m.second, now - (this.game.heaves.get(this.id) ?? -Infinity), m.second.windup);
     if (heave) return heave;
     const swing = m.claws && this.game.swings.get(this.id);
-    if (swing && now - swing.at < 0.42) return on(m.claws![swing.count % 2], now - swing.at, 0.44);
+    const span = m.clawFor ?? 0.44;
+    if (swing && now - swing.at < span - 0.02) return on(m.claws![swing.count % 2], now - swing.at, span);
     const thrown = now - (this.game.firedAt.get(this.id) ?? -Infinity);
     if (m.throws.length && thrown < m.throwFor) return { clip: m.throws[(this.game.throws.get(this.id) ?? 0) % m.throws.length], time: thrown, weight: Math.min(1, (m.throwFor - thrown) / 0.2), aims: true };
     return reveal && this.power ? on("roar", since * m.roar, 1.55 * m.roar) : undefined;
@@ -276,6 +279,13 @@ class Body {
 
   /** Fire on his head and hands. It flares while he gathers a throw and dies down with him. */
   private burn(body: Creature, now: number, dt: number, life: number, casting: boolean) {
+    const wisp = this.flames.size === 1 && this.flames.get("Head");
+    if (wisp) {
+      const head = body.bone("Head"), at = head.getWorldPosition(A).add(D.set(0, 0.055, 0));
+      wisp.mesh.position.copy(this.root.worldToLocal(at));
+      wisp.update(now * 0.55, B.copy(this.velocity).multiplyScalar(-0.07).clampLength(0, 0.5), life * (0.62 + 0.1 * Math.sin(now * 2.3) + (casting ? 0.4 : 0)));
+      return;
+    }
     const trail = B.copy(this.velocity).multiplyScalar(-0.13), thrown = Math.exp(-(now - (this.game.firedAt.get(this.id) ?? -Infinity)) * 7), left = this.game.throws.get(this.id)! % 2 === 1;
     if (trail.length() > 0.8) trail.setLength(0.8);
     this.heat += ((casting ? 1 : 0) - this.heat) * Math.min(1, dt * 7);
@@ -395,6 +405,8 @@ class Body {
       const m = mesh.material as THREE.MeshStandardMaterial;
       if (m.transparent !== active) { m.transparent = active; m.needsUpdate = true; }
       m.opacity = active ? alpha : 1;
+      // Cut-out edges are judged after fading, so the limit has to fade too or nothing would be left.
+      if (m.alphaTest > 0) m.alphaTest = 0.5 * m.opacity;
       mesh.castShadow = !active;
       mesh.receiveShadow = true;
     }
@@ -425,7 +437,7 @@ interface Moves {
   /** Clips for thrown shots, in turn, and how long the arm stays up. */
   throws: string[]; throwFor: number;
   /** Clips for strikes, in turn. */
-  claws?: string[];
+  claws?: string[]; clawFor?: number;
   /** Speed of the clip played while transforming. */
   roar: number;
 }
@@ -433,7 +445,11 @@ const MOVES: Partial<Record<AlienPowerId, Moves>> = {
   KILNBACK: { power: { clip: "cast", lands: 0.54, tail: 0.75 }, flare: { clip: "flare", lands: 0.875, tail: 0.75 }, throws: ["bolt_r", "bolt_l"], throwFor: 0.6, roar: 1 },
   DIAMONDHEAD: { power: { clip: "wall", from: 0.72, lands: 1.17, tail: 0.75 }, second: { clip: "swing", from: 0.3, lands: 0.62, tail: 0.7, windup: 0.3 }, throws: ["lance"], throwFor: 0.75, roar: 1.6 },
   XLR8: { power: { clip: "dash", lands: 0.09, tail: 0.32 }, second: { clip: "cut", lands: 0.19, tail: 0.5, windup: 0.18 }, throws: [], throwFor: 0, claws: ["claw_r", "claw_l"], roar: 1 },
+  GHOSTFREAK: { power: { clip: "hide", lands: 0.4, tail: 0.55 }, second: { clip: "phase", lands: 0.36, tail: 0.92, windup: 0.35 }, throws: [], throwFor: 0, claws: ["grasp_r", "grasp_l"], clawFor: 0.7, roar: 1 },
 };
+
+/** The marsh light in Hollowmere's open skull. */
+const WISP = [["Head", 0.3, 0.42]] as const;
 
 /** Where Infernix burns: the bone, and the width and height of the flame. */
 const FIRE = [["Head", 0.78, 0.8], ["LArmPalm", 0.4, 0.56], ["RArmPalm", 0.4, 0.56]] as const;

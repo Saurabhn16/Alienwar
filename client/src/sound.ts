@@ -101,6 +101,9 @@ export function playStep(volume: number, weight = 0.3) {
   tone("sine", 115 - weight * 50, 45, 0.05 + weight * 0.05, (0.1 + weight * 0.35) * volume);
 }
 
+/** Wet cloth moving through air, in place of a footstep. */
+export const playDrift = (volume: number) => burst(0.38, 0.11 * volume, 420, 900, "bandpass");
+
 /** Rarer cores get a longer, higher climb, so they can be told apart by ear. */
 const REVEAL_NOTES: Record<AlienRarity, number[]> = {
   COMMON: [220, 277], UNCOMMON: [262, 330, 392], RARE: [294, 370, 440, 587], EPIC: [196, 294, 392, 587, 784],

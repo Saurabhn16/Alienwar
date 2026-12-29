@@ -51,8 +51,8 @@ export const SPECIES: Record<AlienPowerId, Species> = {
     cast: { left: [0.62, 0.75, 0.3], right: [-0.62, 0.75, 0.3], lean: 0.45, sink: 0.18 },
   },
   GHOSTFREAK: {
-    body: "hollowmere", glow: "#ff4fae", roughness: 0.5, metalness: 0, grain: 26, vein: [13, 0.09, 1], rim: 0.22, motes: 1, bump: 0.25, spread: 1,
-    lean: 0.02, sink: 0, sway: 0.055, swayHz: 0.17, weight: 0.1, cameraBack: 0.2, cameraUp: 0.18, gunScale: 0.95,
+    body: "hollowmere", creature: { size: 1, walk: 5.5, run: 6.5 }, glow: "#8fb4ff", roughness: 0.5, metalness: 0, grain: 26, vein: [13, 0.09, 1], rim: 0.22, motes: 1, bump: 0.25, spread: 1,
+    lean: 0.02, sink: 0, sway: 0.055, swayHz: 0.17, weight: 0.1, cameraBack: 0.55, cameraUp: 0.16, gunScale: 0.95,
     entrance: { left: [0.62, 0.95, 0.4], right: [-0.62, 0.95, 0.4], lean: -0.12, sink: -0.02, twist: 0.2 },
     cast: { left: [-0.12, 1.35, 0.34], right: [0.12, 1.25, 0.36], lean: 0.3, sink: 0.1 },
   },

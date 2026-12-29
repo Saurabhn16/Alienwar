@@ -72,6 +72,11 @@ export const GHOSTFREAK: AlienPowerDefinition<GhostfreakLevel> = {
   },
 };
 export const GHOSTFREAK_NOISE = { crouchScale: 0.5, cloakScale: 0.4 } as const;
+/** In place of the gun: the longest reach of any alien's hands. `drain` is the share of the damage that heals him, `ambushScale` the bonus when he strikes out of the cloak. */
+export const HOLLOWMERE_GRASP = { windupMs: 230, cooldownMs: 750, range: 3, arcDeg: 60, damage: 24, drain: 0.5, ambushScale: 2 } as const;
+/** `reach` is how near the wall must be, `most` the longest way through, in metres. */
+export const HOLLOWMERE_PHASE = { windupMs: 350, cooldownMs: 10_000, reach: 2, most: 13, speed: 15 } as const;
+export const HOLLOWMERE_FLOAT = { fallSpeed: 1 } as const;
 
 export const XLR8: AlienPowerDefinition<Xlr8Level> = {
   id: "XLR8",

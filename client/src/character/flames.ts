@@ -11,7 +11,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*at;
 }`;
 const FRAGMENT = /* glsl */ `
-uniform float uTime,uSeed,uPower;varying vec2 vUv;
+uniform float uTime,uSeed,uPower,uCold;varying vec2 vUv;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 void main(){
@@ -23,6 +23,7 @@ void main(){
  float wide=.78*sqrt(clamp(y*5.,0.,1.))*(1.-y*.82),edge=1.-abs(x)/max(wide,.02);
  float body=clamp(edge*1.5+(a-.55)*1.5*(.35+y),0.,1.)*smoothstep(1.,.62,y+(1.-a)*.35)*smoothstep(0.,.1,y);
  vec3 c=mix(vec3(.75,.07,.005),vec3(1.25,.36,.03),smoothstep(.15,.65,body));c=mix(c,vec3(1.7,.85,.16),smoothstep(.7,1.,body)*(1.-y));
+ c=mix(c,vec3(c.b*.7+c.g*.22,c.g*.55+c.b*.6,c.r*.95+c.b*.3),uCold);
  gl_FragColor=vec4(c*body*uPower,1.);
 }`;
 
@@ -30,10 +31,10 @@ void main(){
 export class Flame {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
-  constructor(private readonly width: number, private readonly height: number) {
+  constructor(private readonly width: number, private readonly height: number, cold = false) {
     this.mesh = new THREE.Mesh(SHAPE, new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      uniforms: { uSize: { value: new THREE.Vector2(width, height) }, uTrail: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSeed: { value: Math.random() }, uPower: { value: 1 } },
+      uniforms: { uSize: { value: new THREE.Vector2(width, height) }, uTrail: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSeed: { value: Math.random() }, uPower: { value: 1 }, uCold: { value: cold ? 1 : 0 } },
     }));
     this.mesh.frustumCulled = false; // its corners are placed by the shader
   }

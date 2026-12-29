@@ -55,6 +55,7 @@ Licences were read from each Sketchfab page's data on 2026-12-29. The files came
 | Crystalon, body | lava monster | Satwik.Bandi | https://sketchfab.com/3d-models/2e2a1eac6f834857af5347a0662b075d | 46,760 | `crystalon.glb` | 11,563 near, 4,689 far | 1024 | 1,724 KB | Yes: 40 bones |
 | Crystalon, motion | Low-poly orc | Riltariki | https://sketchfab.com/3d-models/62f1637181cb4f6aa38897f5b7ab5edf | 21,590 | clips only, in `crystalon.glb` | - | - | - | 11 clips (8 from the source, moved to the other skeleton; 3 new) |
 | Velocyte | Lizardman | DJMaesen | https://sketchfab.com/3d-models/a710eb3eaeab4200a2ff83abc9b0c4db | 6,582 | `velocyte.glb` | 14,216 near, 4,549 far | 1024 | 1,279 KB | Yes: 48 bones; all 11 clips are new |
+| Hollowmere | Lich | Spinnee | https://sketchfab.com/3d-models/lich-4ad4ece50273473ba1d843797b8f4fa6 | 5,640 | `hollowmere.glb` | 15,278 near, 4,887 far | 1024 | 1,659 KB | Yes: 47 bones; all 11 clips are new |
 
 The M4A1's own page is https://sketchfab.com/3d-models/assault-rifle-m4a1-1b858701dd7142d9b82bbe3fd121a97b.
 The soldier's author says it was put together from clothing shared by ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin and Mayess;
@@ -63,7 +64,7 @@ those pieces' own licences were not traced. FSB patches were removed.
 ## Before phase 1
 
 Poly Haven props, surfaces and sky (CC0) and the Microsoft Rocketbox skeleton and motion capture (MIT; its soldier model is no longer used) are credited in
-`client/public/assets/CREDITS.txt`. The other two alien bodies, Arcmantle and Hollowmere, are original work.
+`client/public/assets/CREDITS.txt`. The other alien body, Arcmantle, is original work.
 
 ## Rejected
 

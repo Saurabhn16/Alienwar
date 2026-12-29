@@ -28,6 +28,7 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
 
   return (
     <div className={touch ? "hud on-touch" : "hud"}>
+      <div className={`veil ${game.me?.phasing ? "on" : ""}`} />
       {hurt > 0 && <div className="wound" style={{ opacity: hurt }} />}
       {touch && <TouchControls game={game} />}
       <div className="top">
