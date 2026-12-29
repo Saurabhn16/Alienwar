@@ -26,6 +26,11 @@ export class FireService {
     this.state.fireballs.set(id, schema);
   }
 
+  /** Fire bursting out of the ground at the caster's own feet. */
+  erupt(caster: Actor, o: { radius: number; damage: number; fireRadius: number; fireMs: number }): void {
+    this.burst({ at: { ...caster.position, y: caster.position.y + 0.3 }, caster, ...o });
+  }
+
   tick(dtMs: number): void {
     for (const [id, ball] of this.balls) this.fly(id, ball, (KILNBACK_FIRE.speed * dtMs) / 1000);
     this.burn();
@@ -47,12 +52,12 @@ export class FireService {
     this.burst(ball, direct, barrierId);
   }
 
-  private burst({ at, caster, damage, fireRadius, fireMs }: Fireball, direct?: Actor, barrierId?: string) {
-    const hits = [...this.world.actors()].filter((t) => t !== caster && t.alive && (t === direct || this.reaches(at, t, KILNBACK_FIRE.splashRadius)));
+  private burst({ at, caster, damage, fireRadius, fireMs, radius = KILNBACK_FIRE.splashRadius }: Omit<Fireball, "schema" | "left"> & { radius?: number }, direct?: Actor, barrierId?: string) {
+    const hits = [...this.world.actors()].filter((t) => t !== caster && t.alive && (t === direct || this.reaches(at, t, radius)));
     if (hits.length) caster.lastHitAt = this.world.now();
     if (barrierId) this.combat.damageBarrier(barrierId, damage);
     // Sent before the damage, so that a fatal blast is seen before the body falls.
-    sendNearby(this.world, at, "combat:blast", { avatarId: caster.avatarId, position: { ...at }, radius: KILNBACK_FIRE.splashRadius, affected: hits.map((t) => t.avatarId) });
+    sendNearby(this.world, at, "combat:blast", { avatarId: caster.avatarId, position: { ...at }, radius, affected: hits.map((t) => t.avatarId) });
     for (const target of hits) this.combat.damage(target, damage);
     const id = randomUUID(), schema = Object.assign(new FireSchema(), { x: at.x, z: at.z, radius: fireRadius, endsAt: this.world.now() + fireMs });
     this.fires.set(id, { schema, caster });

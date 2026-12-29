@@ -8,8 +8,8 @@ export type BoxType = "DORMANT" | "UNSTABLE" | "SIGNAL";
 export const ALIENS = {
   FEEDBACK: { name: "Arcmantle", rarity: "COMMON", summary: "Electric pulse that jams nearby enemies" },
   GHOSTFREAK: { name: "Hollowmere", rarity: "COMMON", summary: "Fade from sight until you fire or sprint" },
-  TOLLGAR: { name: "Tollgar", rarity: "COMMON", summary: "Slam the ground and hurl nearby enemies back" },
-  KILNBACK: { name: "Kilnback", rarity: "UNCOMMON", summary: "Hurl blue fire that bursts and leaves the ground burning" },
+  TOLLGAR: { name: "Quadron", rarity: "COMMON", summary: "Four fists instead of a gun. Slam the ground, and tear up boulders to hurl" },
+  KILNBACK: { name: "Infernix", rarity: "UNCOMMON", summary: "Throw bolts of fire instead of shooting, hurl fireballs that leave the ground burning, and erupt when they get close" },
   XLR8: { name: "Skirr", rarity: "UNCOMMON", summary: "Dash in the direction you are moving" },
   DIAMONDHEAD: { name: "Basaltor", rarity: "RARE", summary: "Raise a geode wall that stops shots, and hurl crystal shards" },
 } as const satisfies Record<string, { name: string; rarity: AlienRarity; summary: string }>;
@@ -36,6 +36,15 @@ export interface ServerMessages {
   "combat:blast": { avatarId: string; position: Vec3; radius: number; affected: string[] };
   /** One crystal shard breaking. `victimId` is empty if it met no body. */
   "combat:shard": { avatarId: string; position: Vec3; victimId: string };
+  /** A fist starting to swing, then landing. */
+  "combat:swing": { avatarId: string; position: Vec3 };
+  "combat:punch": { avatarId: string; position: Vec3; affected: string[]; barrier: boolean };
+  /** A boulder being torn out of the road, then breaking. `victimId` is empty if it met no body. */
+  "combat:heave": { avatarId: string; position: Vec3 };
+  "combat:boulder": { avatarId: string; position: Vec3; victimId: string };
+  /** A bolt of fire leaving a hand, then going out. `victimId` is empty if it met no body. */
+  "combat:ember": { avatarId: string; position: Vec3 };
+  "combat:emberHit": { avatarId: string; position: Vec3; victimId: string };
   /** Burning ground hurt someone. */
   "combat:burn": { avatarId: string };
   "alien:ability:cancelled": { castId: string; avatarId: string };

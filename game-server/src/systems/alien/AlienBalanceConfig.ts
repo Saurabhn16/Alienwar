@@ -113,8 +113,12 @@ export const TOLLGAR: AlienPowerDefinition<TollgarLevel> = {
   },
 };
 export const TOLLGAR_SLAM = { pushMs: 300, windupMoveScale: 0.3 } as const;
-/** Share of a push that still moves this alien. */
-export const TOLLGAR_PASSIVE = { pushScale: 0.6 } as const;
+/** Second attack: no ammunition and no aim needed, but only at arm's length. The cooldown runs from the start of the swing. */
+export const TOLLGAR_FISTS = { windupMs: 250, cooldownMs: 800, range: 2.6, arcDeg: 100, damage: 45 } as const;
+/** Third attack: its only reach, on a cooldown of its own. Flies straight and hits one body. */
+export const TOLLGAR_BOULDER = { windupMs: 700, cooldownMs: 9_000, speed: 20, range: 26, damage: 45, barrierDamage: 90, push: 2.5, pushMs: 220 } as const;
+/** Shares of a push and of damage that still get through. It has no gun and is easier to hit. */
+export const TOLLGAR_PASSIVE = { pushScale: 0.6, damageScale: 0.75 } as const;
 
 export const KILNBACK: AlienPowerDefinition<KilnbackLevel> = {
   id: "KILNBACK",
@@ -127,6 +131,10 @@ export const KILNBACK: AlienPowerDefinition<KilnbackLevel> = {
   },
 };
 export const KILNBACK_FIRE = { speed: 20, splashRadius: 2, tickMs: 500, damagePerTick: 2.5 } as const;
+/** Thrown in place of shooting. Slower and shorter than a bullet, so it hits harder. Heat is counted in rounds of the gun's magazine. */
+export const INFERNIX_BOLT = { damage: 26, intervalMs: 240, speed: 42, range: 45, spreadDeg: 0.6, heat: 2 } as const;
+/** Second attack: fire bursts out of the ground around him. For anyone who comes too close. */
+export const INFERNIX_ERUPTION = { windupMs: 880, cooldownMs: 16_000, radius: 4, damage: 30, fireRadius: 3, fireMs: 2_500 } as const;
 /** Share of burning-ground damage that still hurts this alien. */
 export const KILNBACK_PASSIVE = { burnScale: 0.7 } as const;
 

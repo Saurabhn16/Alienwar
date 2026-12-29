@@ -4,10 +4,11 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-const BODIES = ["soldier", "arcmantle", "hollowmere", "skirr", "basaltor", "tollgar", "kilnback"] as const;
+const BODIES = ["soldier", "arcmantle", "hollowmere", "skirr", "basaltor", "quadron", "infernix"] as const;
 const PROPS = [
   "covered_car", "concrete_road_barrier_02", "street_lamp_01", "fire_hydrant", "metal_trash_can", "trashbag", "exterior_aircon_unit",
   "old_tyre", "utility_box_01", "rollershutter_door", "modular_fire_escape", "old_military_crate", "Barrel_01", "namaqualand_rocks_01",
+  "burnt_car", "vaz_2104", "necro_car", "ural_4320", "dumpster", "utility_pole", "stop_sign", "road_closed", "traffic_cone", "painted_barrier", "blast_wall", "blast_wall_painted", "manhole",
 ] as const;
 const SURFACES = [
   "asphalt_02", "concrete_pavement", "concrete_wall_008", "worn_brick_wall", "brick_wall_10", "cracked_concrete_wall",
@@ -22,7 +23,14 @@ export interface Assets {
   bodies: Record<BodyName, GLTF>;
   props: Record<PropName, GLTF>;
   surfaces: Record<SurfaceName, Surface>;
+  /** The main street, with the soft shadowing baked for its walls and its ground. */
+  street: { model: GLTF; walls: THREE.Texture; ground: THREE.Texture };
   sky: THREE.DataTexture;
+  /** Facade pieces without textures; they share the street's. */
+  kit: GLTF;
+  /** Pictures of whole facades, for the skyline. */
+  skyline: THREE.Texture[];
+  weapon: GLTF;
 }
 
 let loading: Promise<Assets> | undefined;
@@ -47,7 +55,7 @@ async function load(onProgress: (share: number) => void): Promise<Assets> {
   const probe = new THREE.WebGLRenderer({ canvas: document.createElement("canvas") });
   const ktx2 = new KTX2Loader().detectSupport(probe);
   const gltf = new GLTFLoader().setPath("/assets/").setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
-  const total = BODIES.length + PROPS.length + SURFACES.length * 3 + 1;
+  const total = BODIES.length + PROPS.length + SURFACES.length * 3 + 8;
   let done = 0;
   const count = <T,>(p: Promise<T>) => p.then((v) => (onProgress(++done / total), v));
   const all = async <K extends string, V>(names: readonly K[], one: (n: K) => Promise<V>) =>
@@ -60,7 +68,7 @@ async function load(onProgress: (share: number) => void): Promise<Assets> {
     return t;
   };
   try {
-    const [bodies, props, surfaces, sky] = await Promise.all([
+    const [bodies, props, surfaces, sky, model, walls, ground, weapon, kit, ...skyline] = await Promise.all([
       all(BODIES, (n) => count(gltf.loadAsync(`${n}.glb`))),
       all(PROPS, (n) => count(gltf.loadAsync(`${n}.glb`))),
       all(SURFACES, async (n) => {
@@ -68,9 +76,11 @@ async function load(onProgress: (share: number) => void): Promise<Assets> {
         return { map, normalMap, armMap };
       }),
       count(new HDRLoader().loadAsync("/assets/sky.hdr")),
+      count(gltf.loadAsync("street.glb")), texture("street_ao_walls", false), texture("street_ao_ground", false),
+      count(gltf.loadAsync("carbine.glb")), count(gltf.loadAsync("kit.glb")), texture("sky_a", true), texture("sky_f", true),
     ]);
     sky.mapping = THREE.EquirectangularReflectionMapping;
-    return (ready = { bodies, props, surfaces, sky });
+    return (ready = { bodies, props, surfaces, sky, weapon, kit, skyline, street: { model, walls, ground } });
   } finally {
     ktx2.dispose();
     probe.dispose();

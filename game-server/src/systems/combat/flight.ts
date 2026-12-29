@@ -10,7 +10,7 @@ export function trace(world: GameWorld, state: MatchState, thrower: Actor, from:
   const hit: Flight = { reach: rayWorld(from, dir, max) };
   for (const target of world.actors()) {
     if (target === thrower || !target.alive) continue;
-    const t = rayBody(from, dir, target.avatar, target.height);
+    const t = rayBody(from, dir, target.avatar, target.height, target.size.radius);
     if (t !== null && t < hit.reach) { hit.reach = t; hit.victim = target; }
   }
   for (const [id, barrier] of state.barriers.entries()) {

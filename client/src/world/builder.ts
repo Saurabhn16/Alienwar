@@ -17,7 +17,7 @@ export type Random = ReturnType<typeof random>;
 type Extra = "glass" | "dark" | "steel" | "paint";
 export type MaterialName = SurfaceName | Extra;
 /** Metres covered by one repeat of each texture. */
-const TILE: Record<MaterialName, number> = {
+export const TILE: Record<MaterialName, number> = {
   asphalt_02: 5, concrete_pavement: 2.4, concrete_wall_008: 3.4, worn_brick_wall: 2.2, brick_wall_10: 1.7, cracked_concrete_wall: 3, damaged_plaster: 3,
   rusty_painted_metal: 2, rubble: 2.2, glass: 1, dark: 1, steel: 1, paint: 1,
 };
@@ -69,7 +69,8 @@ export class Builder {
     if (o.bottom) this.quad(m, at(-1, -1, -1), at(1, -1, -1), at(1, -1, 1), at(-1, -1, 1), k * 0.45, o.tint);
   }
 
-  build(): THREE.Group {
+  /** `dress` may give a set of surfaces another material than the plain one. */
+  build(dress: (name: MaterialName) => THREE.Material = material): THREE.Group {
     const group = new THREE.Group();
     for (const [name, s] of this.sets) {
       const g = new THREE.BufferGeometry();
@@ -77,7 +78,7 @@ export class Builder {
       g.setAttribute("normal", new THREE.Float32BufferAttribute(s.nor, 3));
       g.setAttribute("uv", new THREE.Float32BufferAttribute(s.uv, 2));
       g.setAttribute("color", new THREE.Float32BufferAttribute(s.col, 3));
-      const mesh = new THREE.Mesh(g, material(name));
+      const mesh = new THREE.Mesh(g, dress(name));
       mesh.castShadow = name !== "glass" && name !== "asphalt_02";
       mesh.receiveShadow = true;
       group.add(mesh);
@@ -86,7 +87,7 @@ export class Builder {
   }
 }
 
-function material(name: MaterialName): THREE.Material {
+export function material(name: MaterialName): THREE.Material {
   switch (name) {
     case "glass": return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.75, envMapIntensity: 1.1 });
     case "dark": return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });

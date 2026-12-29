@@ -4,7 +4,7 @@ import {
   type ServerMessages, type ServerMessageType, type Vec3,
 } from "@last16/shared";
 import type { MatchState } from "../../game-server/src/state/MatchState";
-import { playBlast, playHit, playPulse, playReveal, playShard, playShot, playSlam, playThrow, playWindup } from "./sound";
+import { playBlast, playCrumble, playEmber, playHeave, playHit, playPulse, playPunch, playReveal, playShard, playShot, playSlam, playSwing, playThrow, playWindup } from "./sound";
 
 export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number; powerId: AlienPowerId }
 export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE"; x: number; z: number; radius: number; bornAt: number }
@@ -35,13 +35,23 @@ export class Game {
   readonly blasts: Blast[] = [];
   /** Crystal shards that broke since the last frame. */
   readonly shatters: Shatter[] = [];
+  /** Fists that landed since the last frame, and when each avatar last swung, in page seconds. */
+  readonly punches: { position: Vec3; body: boolean }[] = [];
+  readonly swings = new Map<string, { at: number; count: number }>();
+  /** When each avatar last began tearing up a boulder, in page seconds, and boulders that broke since the last frame. */
+  readonly heaves = new Map<string, number>();
+  readonly crumbles: { position: Vec3; body: boolean }[] = [];
   /** Set by the scene: the direction from the player's eyes to the crosshair. */
   crosshairAim?: () => Vec3;
   /** Page time in seconds of the last shot and last wound, by avatar. For animation only. */
   readonly firedAt = new Map<string, number>();
   readonly hurtAt = new Map<string, number>();
   /** Bodies on screen, so that shots can leave the right barrel. */
-  readonly bodies = new Map<string, { fire(): { x: number; y: number; z: number } }>();
+  readonly bodies = new Map<string, { fire(): { x: number; y: number; z: number }; palm(left: boolean): { x: number; y: number; z: number } }>();
+  /** How many bolts of fire each avatar has thrown: odd ones leave the left hand. */
+  readonly throws = new Map<string, number>();
+  /** Bolts that went out since the last frame. */
+  readonly fizzles: { position: Vec3; body: boolean }[] = [];
   /** Camera kick from recoil, in radians. Settles by itself. */
   kick = 0;
   aimHeld = false;
@@ -99,6 +109,51 @@ export class Game {
     on("combat:shard", (g, m) => {
       if (g.shatters.length < 32) g.shatters.push({ position: m.position, body: !!m.victimId });
       playShard(g.volumeAt(m.position));
+      if (!m.victimId) return;
+      g.hurtAt.set(m.victimId, performance.now() / 1000);
+      if (m.avatarId === g.avatarId) {
+        g.hitAt = performance.now();
+        playHit();
+      }
+    });
+    on("combat:swing", (g, m) => {
+      g.swings.set(m.avatarId, { at: performance.now() / 1000, count: (g.swings.get(m.avatarId)?.count ?? 0) + 1 });
+      playSwing(g.volumeAt(m.position));
+    });
+    on("combat:punch", (g, m) => {
+      const now = performance.now() / 1000, body = m.affected.length > 0;
+      for (const id of m.affected) g.hurtAt.set(id, now);
+      if (!body && !m.barrier) return;
+      if (g.punches.length < 16) g.punches.push({ position: m.position, body });
+      playPunch(g.volumeAt(m.position));
+      if (m.avatarId === g.avatarId && body) {
+        g.hitAt = performance.now();
+        playHit();
+      }
+    });
+    on("combat:heave", (g, m) => {
+      g.heaves.set(m.avatarId, performance.now() / 1000);
+      playHeave(g.volumeAt(m.position));
+    });
+    on("combat:boulder", (g, m) => {
+      if (g.crumbles.length < 16) g.crumbles.push({ position: m.position, body: !!m.victimId });
+      playCrumble(g.volumeAt(m.position));
+      if (!m.victimId) return;
+      g.hurtAt.set(m.victimId, performance.now() / 1000);
+      if (m.victimId === g.avatarId) g.say("Hit by a boulder!");
+      if (m.avatarId === g.avatarId) {
+        g.hitAt = performance.now();
+        playHit();
+      }
+    });
+    on("combat:ember", (g, m) => {
+      g.firedAt.set(m.avatarId, performance.now() / 1000);
+      g.throws.set(m.avatarId, (g.throws.get(m.avatarId) ?? 0) + 1);
+      if (m.avatarId === g.avatarId) g.kick = Math.min(0.04, g.kick + 0.008);
+      playEmber(g.volumeAt(m.position));
+    });
+    on("combat:emberHit", (g, m) => {
+      if (g.fizzles.length < 32) g.fizzles.push({ position: m.position, body: !!m.victimId });
       if (!m.victimId) return;
       g.hurtAt.set(m.victimId, performance.now() / 1000);
       if (m.avatarId === g.avatarId) {
@@ -187,17 +242,36 @@ export class Game {
     this.room.send("alien:ability:use", { requestId: this.requestId(), aim });
   }
 
-  get canThrowShards() { return this.player?.core?.powerId === "DIAMONDHEAD"; }
+  /** The attack on the F key, for aliens that have one. */
+  get second(): { label: string; doing: string; readyAt: number } | undefined {
+    const power = this.player?.core?.powerId, own = this.player?.own;
+    if (!own) return undefined;
+    if (power === "DIAMONDHEAD") return { label: "Shards", doing: "Throwing", readyAt: own.shardsReadyAt };
+    if (power === "KILNBACK") return { label: "Erupt", doing: "Erupting", readyAt: own.eruptionReadyAt };
+    if (power === "TOLLGAR") return { label: "Boulder", doing: "Lifting", readyAt: own.boulderReadyAt };
+    return undefined;
+  }
 
-  /** Page time of the last throw, to tell its windup from the main power's. */
+  /** Page time of the last second attack, to tell its windup from the main power's. */
   threwAt = -Infinity;
 
-  /** Basaltor's second attack. Does nothing for other aliens. */
-  throwShards() {
-    if (!this.canThrowShards || !this.crosshairAim) return;
-    if (this.player!.own.shardsReadyAt <= this.serverNow() && !this.me?.windupEndsAt) this.threwAt = performance.now();
-    this.room.send("alien:shards:throw", { requestId: this.requestId(), aim: this.crosshairAim() });
+  secondAttack() {
+    const { second } = this;
+    if (!second || !this.crosshairAim) return;
+    if (second.readyAt <= this.serverNow() && !this.me?.windupEndsAt) this.threwAt = performance.now();
+    this.room.send(second.label === "Boulder" ? "alien:boulder:throw" : second.label === "Erupt" ? "alien:eruption" : "alien:shards:throw", { requestId: this.requestId(), aim: this.crosshairAim() });
   }
+
+  /** True for an alien that fights with its hands: the trigger swings instead of firing. */
+  get fists() { return this.player?.core?.powerId === "TOLLGAR" && !this.reveals.has(this.avatarId); }
+
+  strike() {
+    const own = this.player?.own, now = this.serverNow();
+    if (!own || !this.me?.alive || own.meleeReadyAt > now || this.me.windupEndsAt > 0 || performance.now() - this.struckAt < 150) return;
+    this.struckAt = performance.now();
+    this.room.send("alien:melee:strike", { requestId: this.requestId(), aim: { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } });
+  }
+  private struckAt = -Infinity;
 
   reload() { this.room.send("combat:reload"); }
 

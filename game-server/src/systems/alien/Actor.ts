@@ -1,5 +1,5 @@
 import {
-  BODY_HEIGHT, CROUCH_BODY_HEIGHT, CROUCH_EYE_HEIGHT, EYE_HEIGHT, type AlienLevel, type AlienPowerId, type Vec3,
+  bodySize, CROUCH_EYE_HEIGHT, EYE_HEIGHT, type AlienLevel, type AlienPowerId, type Vec3,
 } from "@last16/shared";
 import { AlienCoreSchema, type AvatarSchema, type PlayerSchema } from "../../state/MatchState";
 import { BLASTER, VITALS } from "../combat/CombatConfig";
@@ -36,7 +36,8 @@ export class Actor {
   get eye(): Vec3 {
     return { x: this.avatar.x, y: this.avatar.y + (this.avatar.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT), z: this.avatar.z };
   }
-  get height() { return this.avatar.crouching ? CROUCH_BODY_HEIGHT : BODY_HEIGHT; }
+  get size() { return bodySize(this.powerId ?? "", this.avatar.crouching); }
+  get height() { return this.size.height; }
 
   setAlive(alive: boolean) { this.player.alive = this.avatar.alive = alive; }
 
@@ -55,7 +56,7 @@ export class Actor {
     this.avatar.powerId = powerId;
     this.avatar.level = core.level;
     this.recharges = [];
-    this.own.shardsReadyAt = 0;
+    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = 0;
     return core;
   }
 

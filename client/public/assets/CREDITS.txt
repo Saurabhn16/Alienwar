@@ -1,9 +1,9 @@
 THE LAST 16 - asset credits
 
-Soldier model, textures and motion capture: Microsoft Rocketbox Avatar Library
+Skeleton and motion capture: Microsoft Rocketbox Avatar Library
 https://github.com/microsoft/Microsoft-Rocketbox
-Changed: flags, unit patches, rank and lettering removed; retargeted, simplified and compressed.
-The six alien bodies are original sculpts that use the same skeleton and motion capture.
+Changed: retargeted, simplified and compressed.
+Four alien bodies are original sculpts that use the same skeleton and motion capture.
 
 MIT License
 
@@ -28,3 +28,24 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Street props, surface textures and sky: Poly Haven (https://polyhaven.com), CC0 1.0, public domain.
+City buildings: "Modular Urban Apartments Facade" and "Modular Factory Facade" by James Ray Cock, Poly Haven, CC0 1.0.
+Changed: assembled into terraces, damaged, simplified, repainted, compressed, and shaded with a baked shadow map.
+
+The models below are used under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changed: cut, scaled, simplified, recoloured where noted, and compressed.
+Soldier: "FSB Operator" by SpatialNeglect, https://sketchfab.com/3d-models/43a561e941704eefb1ab0614be4f0049
+Rifle: "M4A1 by bobeer, inside S.W.A.T. Operator" by bobeer; SpatialNeglect, https://sketchfab.com/3d-models/9e82fabf26194896b5ad4a364d864eab
+Burnt car: "Burnt Out Car" by Dodge, https://sketchfab.com/3d-models/302b06d2004d406290b2ff8347be3a8d
+Estate car: "VAZ-2104 FREE" by sMoKi, https://sketchfab.com/3d-models/ba563a31b4754a66a5f0e7f893145922
+Saloon wreck: "Post-Soviet Necro-car" by o4kas, https://sketchfab.com/3d-models/ca52dbab4c2a42918a3caa55cef55596
+Army truck: "Ural 4320" by Brout, https://sketchfab.com/3d-models/f953c51a5dbc4a15949f4dcc0905c4e8
+Dumpster: "Dumpster (Old and weathered)" by thethieme, https://sketchfab.com/3d-models/15e01b41d44f412a842cf393d4eb73ca
+Utility pole: "Telephone Poles" by Caboose3d, https://sketchfab.com/3d-models/a76b68b838424a89b7db8a38f4c3d546
+Stop sign: "Rusty Stop Sign" by Yanez Designs, https://sketchfab.com/3d-models/2225bb40891b4ed083a75bd17e447dd0
+Road closed sign: "ROAD CLOSED SIGN" by 3x1S7, https://sketchfab.com/3d-models/0b8e907e8508406e8560a7adf495d1de
+Cones, painted barrier, boundary wall: "Barrier & Traffic Cone Pack" by Sabri Ayeş, https://sketchfab.com/3d-models/23c4dfca76a24bf0b21894847867af2a
+The soldier was moved to another skeleton, dulled, and had its insignia removed. It includes clothing shared by ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin and Mayess.
+Quadron: "Troll" by SJunior3d, https://sketchfab.com/3d-models/bceb1cb47186457c8571a23e6aff1b8e
+Changed: hair, clothing and weapon removed; two arms, armour, horns, chest core, colours and new animations added.
+Infernix: "Dantalion" by Zhedo, https://sketchfab.com/3d-models/6ee7ff10c2e44e1abb6b05eb2da36200
+Changed: chest ornament replaced, forearms enlarged, colours, lava and new animations added.

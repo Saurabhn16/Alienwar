@@ -1,5 +1,7 @@
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; w: number; d: number; h: number }
+/** What stands on an obstacle's footprint, where its size alone does not say. */
+export type ObstacleKind = "car" | "truck" | "dumpster" | "barricade" | "pole" | "painted";
+export interface Obstacle { x: number; z: number; w: number; d: number; h: number; kind?: ObstacleKind }
 export interface MoveInput { mx: number; mz: number; sprint: boolean; crouch?: boolean; jump?: boolean; yaw: number; /** Radians, positive looks down. */ pitch?: number }
 
 export const ARENA_HALF = 60;
@@ -16,28 +18,42 @@ export const CROUCH_SPEED = 2.5;
 export const JUMP_SPEED = 5;
 export const GRAVITY = 14;
 
+/** Terraces along the main street, which runs east to west between z -31 and -20. `tools/assets/street.py` draws them. */
+export const STREET: readonly Obstacle[] = [
+  { x: -25.5, z: -35.5, w: 15, d: 9, h: 12 }, { x: -7.5, z: -35.5, w: 15, d: 9, h: 9 }, { x: 6, z: -35.5, w: 12, d: 9, h: 12 }, { x: 22.5, z: -35.5, w: 15, d: 9, h: 9 },
+  { x: -18, z: -17, w: 12, d: 6, h: 9 }, { x: -4.5, z: -17, w: 9, d: 6, h: 12 }, { x: 16.5, z: -17, w: 15, d: 6, h: 9 },
+];
+
 /** Boxes centred on x/z and standing on the ground. Those under eye height do not block line of sight. */
 export const OBSTACLES: readonly Obstacle[] = [
   { x: 0, z: -10, w: 8, d: 1, h: 3 },
   { x: -12, z: 0, w: 1, d: 10, h: 3 },
   { x: 12, z: 4, w: 6, d: 6, h: 6 },
-  { x: -10, z: 16, w: 7, d: 5, h: 8 },
-  { x: 16, z: -16, w: 7, d: 7, h: 9 },
-  { x: -18, z: -17, w: 8, d: 6, h: 7 },
+  { x: -10, z: 16, w: 6, d: 6, h: 9 },
+  ...STREET,
   { x: 4, z: 14, w: 4, d: 1, h: 1 },
   { x: -4, z: 4, w: 1, d: 4, h: 1 },
   { x: 5, z: -4, w: 3, d: 1, h: 1 },
-  // Outer districts
-  { x: 0, z: -34, w: 12, d: 8, h: 10 }, { x: -26, z: -40, w: 9, d: 9, h: 12 }, { x: 27, z: -39, w: 10, d: 7, h: 8 },
-  { x: 42, z: -22, w: 7, d: 12, h: 11 }, { x: 34, z: 2, w: 2, d: 12, h: 3 }, { x: 44, z: 24, w: 9, d: 9, h: 9 },
-  { x: 24, z: 38, w: 12, d: 7, h: 12 }, { x: -2, z: 36, w: 10, d: 2, h: 3 }, { x: -28, z: 34, w: 9, d: 11, h: 10 },
-  { x: -45, z: 18, w: 7, d: 10, h: 8 }, { x: -34, z: -4, w: 8, d: 6, h: 6 }, { x: -46, z: -24, w: 8, d: 8, h: 11 },
+  // Outer districts. Buildings are whole numbers of 3 m bays and storeys, the size of the facade kit's pieces.
+  { x: 42, z: -22, w: 6, d: 12, h: 12 }, { x: 34, z: 2, w: 2, d: 12, h: 3 }, { x: 44, z: 24, w: 9, d: 9, h: 9 },
+  { x: 24, z: 38, w: 12, d: 6, h: 12 }, { x: -2, z: 36, w: 10, d: 2, h: 3 }, { x: -28, z: 34, w: 9, d: 12, h: 9 },
+  { x: -45, z: 18, w: 6, d: 9, h: 9 }, { x: -34, z: -4, w: 9, d: 6, h: 6 }, { x: -46, z: -24, w: 9, d: 9, h: 12 },
   { x: 25, z: -8, w: 1, d: 4, h: 1 }, { x: -26, z: 12, w: 4, d: 1, h: 1 }, { x: 14, z: 27, w: 4, d: 1, h: 1 },
-  { x: -10, z: -26, w: 4, d: 1, h: 1 }, { x: 50, z: 2, w: 1, d: 5, h: 1 }, { x: 0, z: 52, w: 6, d: 1, h: 1 },
+  { x: -10, z: -26, w: 4, d: 1, h: 1 }, { x: 17, z: -24.1, w: 7.4, d: 2.7, h: 2.9, kind: "truck" }, { x: -22, z: -24.5, w: 1, d: 4, h: 1 }, { x: 3, z: -28, w: 4, d: 1, h: 1, kind: "painted" }, { x: 50, z: 2, w: 1, d: 5, h: 1 }, { x: 0, z: 52, w: 6, d: 1, h: 1 },
   { x: -52, z: 0, w: 1, d: 5, h: 1 }, { x: 8, z: -51, w: 6, d: 1, h: 1 },
   // Abandoned vehicles: low enough to see and shoot over while standing.
-  ...([[-5, -19, 0], [24, -26, 1], [35, 16, 1], [-19, 25, 0], [-37, 7, 0], [-14, -46, 0], [6, 44, 0], [-36, -14, 1], [12, 34, 0], [32, -14, 0]] as const)
-    .map(([x, z, turned]) => ({ x, z, w: turned ? 2 : 4.6, d: turned ? 4.6 : 2, h: 1.4 })),
+  ...([[-3, -23.6, 0], [24, -26, 1], [-15.5, -27.2, 0], [9.5, -26.6, 0], [-30, -26, 1], [35, 16, 1], [-19, 25, 0], [-37, 7, 0], [-14, -46, 0], [6, 44, 0], [-36, -14, 1], [12, 34, 0], [32, -14, 0], [48, 40, 0], [-52, -44, 1], [30, 52, 0], [-50, -10, 1]] as const)
+    .map(([x, z, turned]) => ({ x, z, w: turned ? 2 : 4.6, d: turned ? 4.6 : 2, h: 1.4, kind: "car" as const })),
+  // Main street furniture
+  { x: -20.5, z: -30.3, w: 2, d: 1.3, h: 1.4, kind: "dumpster" }, { x: -7.2, z: -20.7, w: 2, d: 1.3, h: 1.4, kind: "dumpster" },
+  { x: -34, z: -22.8, w: 0.5, d: 3.6, h: 1.2, kind: "barricade" },
+  // Outer districts: army trucks, checkpoints, and dumpsters hard against a wall
+  { x: -46, z: 40, w: 2.7, d: 7.4, h: 2.9, kind: "truck" }, { x: 40, z: -44, w: 7.4, d: 2.7, h: 2.9, kind: "truck" },
+  { x: -37.3, z: -0.3, w: 2, d: 1.3, h: 1.4, kind: "dumpster" }, { x: 28.8, z: 34.3, w: 2, d: 1.3, h: 1.4, kind: "dumpster" }, { x: 40.7, z: 29.2, w: 2, d: 1.3, h: 1.4, kind: "dumpster" },
+  { x: 28, z: 20, w: 4, d: 1, h: 1, kind: "painted" }, { x: -40, z: -38, w: 4, d: 1, h: 1, kind: "painted" }, { x: -44, z: 32, w: 4, d: 1, h: 1 }, { x: 46, z: -36, w: 4, d: 1, h: 1, kind: "painted" },
+  { x: 34, z: -44, w: 0.5, d: 3.6, h: 1.2, kind: "barricade" }, { x: -18, z: 52, w: 0.5, d: 3.6, h: 1.2, kind: "barricade" },
+  ...[-8, 11, 31, 50].map((z) => ({ x: 17, z, w: 0.35, d: 0.35, h: 8.6, kind: "pole" as const })),
+  ...[-25.2, 4.5, 25.8].map((x) => ({ x, z: -22.05, w: 0.35, d: 0.35, h: 8.6, kind: "pole" as const })),
 ];
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -114,9 +130,14 @@ export function rayWorld(from: Vec3, dir: Vec3, max: number): number {
   return best;
 }
 
+/** What can be hit on a body. Quadron is taller and broader than everyone else. */
+export function bodySize(powerId: string, crouching: boolean): { height: number; radius: number } {
+  const big = powerId === "TOLLGAR";
+  return { height: (crouching ? CROUCH_BODY_HEIGHT : BODY_HEIGHT) * (big ? 1.13 : 1), radius: PLAYER_RADIUS + (big ? 0.22 : 0.05) };
+}
+
 /** Hit on an upright cylinder; `y` is how far its feet are off the ground. */
-export function rayBody(from: Vec3, dir: Vec3, body: { x: number; y?: number; z: number }, height: number): number | null {
-  const radius = PLAYER_RADIUS + 0.05;
+export function rayBody(from: Vec3, dir: Vec3, body: { x: number; y?: number; z: number }, height: number, radius = PLAYER_RADIUS + 0.05): number | null {
   const fx = from.x - body.x, fz = from.z - body.z;
   const a = dir.x * dir.x + dir.z * dir.z, b = fx * dir.x + fz * dir.z, c = fx * fx + fz * fz - radius * radius;
   const disc = b * b - a * c;

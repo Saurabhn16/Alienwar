@@ -55,7 +55,7 @@ float veins(vec3 p){
 }`;
 
 /** Adds the transformation front, charge glow and cloak shimmer to a standard material. */
-function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) {
+function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species, arrives = !!alien) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, alien && { uGrain: { value: alien.grain }, uBump: { value: alien.bump }, uSkin: { value: new THREE.Color(alien.glow) }, uVein: { value: new THREE.Vector3(...alien.vein) }, uRim: { value: alien.rim } });
     s.vertexShader = s.vertexShader
@@ -65,10 +65,11 @@ function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) 
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}${alien ? VEINS : ""}`)
       .replace("#include <clipping_planes_fragment>", /* glsl */ `#include <clipping_planes_fragment>
         float front=0.;
-        if(uMorph>0.&&uMorph<1.){float d=turnAt(vBody)-(uMorph*1.12-.06);if(${alien ? "d>0." : "d<0."})discard;front=1.-smoothstep(0.,.05,abs(d));}
-        else if(${alien ? "uMorph<=0." : "uMorph>=1."})discard;`)
+        if(uMorph>0.&&uMorph<1.){float d=turnAt(vBody)-(uMorph*1.12-.06);if(${arrives ? "d>0." : "d<0."})discard;front=1.-smoothstep(0.,.05,abs(d));}
+        else if(${arrives ? "uMorph<=0." : "uMorph>=1."})discard;`)
       .replace("#include <emissivemap_fragment>", /* glsl */ `#include <emissivemap_fragment>
         float rim=pow(1.-saturate(dot(normalize(vViewPosition),normal)),2.5);
+        ${arrives && !alien ? "totalEmissiveRadiance*=.42*uGlow*(1.-uCloak);" : ""}
         totalEmissiveRadiance+=uEdge*(front*3.2+uCharge*(rim*2.6+.35*smoothstep(.55,.8,n3(vBody*9.+vec3(0,-uTime*3.,0)))));
         totalEmissiveRadiance+=uEdge*uCloak*rim*.7;${alien ? "totalEmissiveRadiance+=uSkin*rim*uRim*(1.-uCloak);" : ""}`);
     if (!alien) return;
@@ -84,7 +85,7 @@ function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) 
         if(vPart.y>.02)totalEmissiveRadiance+=uSkin*veins(vRest)*smoothstep(.02,.8,vPart.y)*smoothstep(.34,.7,n3(vRest*5.5+3.))*(.3+1.1*n3(vRest*4.+vec3(0,-uTime*.9,0)))*uGlow*.55*(1.-uCloak);`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(roughness,.16,vPart.x);");
   };
-  m.customProgramCacheKey = () => (alien ? "last16-alien" : "last16-human");
+  m.customProgramCacheKey = () => (alien ? "last16-alien" : arrives ? "last16-creature" : "last16-human");
 }
 
 export function humanMaterial(source: THREE.MeshStandardMaterial, u: BodyUniforms, tint: string) {
@@ -102,6 +103,18 @@ export function alienMaterial(s: Species, u: BodyUniforms) {
   return m;
 }
 
+/** A creature that brings its own textures. Its core and eyes give off light. */
+export function creatureMaterial(source: THREE.MeshStandardMaterial, u: BodyUniforms) {
+  const m = source.clone();
+  m.envMapIntensity = 0.55;
+  // As painted it is too clean for this city; the plates more so than the skin.
+  m.color.set(/bone/.test(source.name) ? "#a89e90" : /infernix/.test(source.name) ? "#ffffff" : "#b8a09a");
+  if (m.emissiveMap) m.emissiveIntensity = 1.35; // lava in the seams
+  if (/core/.test(source.name)) { m.color.set("#0c1402"); m.emissive.set("#a8ff1e"); m.emissiveIntensity = 1.35; }
+  patch(m, u, undefined, true);
+  return m;
+}
+
 /** Every body, solid and see-through. Drawing these once uploads their geometry and compiles their shaders. */
 export function warmupMeshes(): THREE.Group {
   const group = new THREE.Group();
@@ -112,7 +125,7 @@ export function warmupMeshes(): THREE.Group {
       if (!(o instanceof THREE.SkinnedMesh)) return;
       for (const transparent of [false, true]) {
         const u = bodyUniforms(), source = o.material as THREE.MeshStandardMaterial;
-        const material = species ? alienMaterial(species, u) : humanMaterial(source, u, "#fff");
+        const material = species?.creature ? creatureMaterial(source, u) : species ? alienMaterial(species, u) : humanMaterial(source, u, "#fff");
         material.transparent = transparent;
         const mesh = new THREE.SkinnedMesh(o.geometry, material);
         mesh.bind(o.skeleton, o.bindMatrix);

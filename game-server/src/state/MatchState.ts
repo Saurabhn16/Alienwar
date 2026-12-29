@@ -18,6 +18,12 @@ export class PrivateSchema extends Schema {
   @view() @type("number") reloadEndsAt = 0;
   /** When crystal shards can be thrown again. */
   @view() @type("number") shardsReadyAt = 0;
+  /** When the fists can swing again. */
+  @view() @type("number") meleeReadyAt = 0;
+  /** When a boulder can be torn up again. */
+  @view() @type("number") boulderReadyAt = 0;
+  /** When fire can burst from the ground again. */
+  @view() @type("number") eruptionReadyAt = 0;
   /** The guaranteed core. Empty id means there is none. */
   @view() @type("string") personalBoxId = "";
   @view() @type("number") personalBoxX = 0;
@@ -87,6 +93,8 @@ class ProjectileSchema extends Schema {
 
 export class FireballSchema extends ProjectileSchema {}
 export class ShardSchema extends ProjectileSchema {}
+export class BoulderSchema extends ProjectileSchema {}
+export class EmberSchema extends ProjectileSchema {}
 
 /** Burning ground. */
 export class FireSchema extends Schema {
@@ -104,5 +112,7 @@ export class MatchState extends Schema {
   @type({ map: BarrierSchema }) barriers = new MapSchema<BarrierSchema>();
   @type({ map: FireballSchema }) fireballs = new MapSchema<FireballSchema>();
   @type({ map: ShardSchema }) shards = new MapSchema<ShardSchema>();
+  @type({ map: BoulderSchema }) boulders = new MapSchema<BoulderSchema>();
+  @type({ map: EmberSchema }) embers = new MapSchema<EmberSchema>();
   @type({ map: FireSchema }) fires = new MapSchema<FireSchema>();
 }

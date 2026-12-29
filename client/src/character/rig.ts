@@ -29,6 +29,8 @@ export interface MotionInput {
   /** A full-body pose that takes the hands off the weapon, and how strongly it applies. */
   pose?: Pose; poseWeight: number;
   dashing: boolean;
+  /** For bodies with their own clips: what they are doing, how far into it they are in seconds, and how strongly. */
+  act?: { clip: string; time: number; weight: number; /** Follows the player's aim up and down. */ aims?: boolean };
   /** Skips the fine work for bodies far from the camera. */
   detailed: boolean;
 }
@@ -57,7 +59,7 @@ function phaseOf(clip: THREE.AnimationClip, scene: THREE.Object3D): number {
 }
 
 /** Turns a bone by a rotation given in world space. */
-function turnWorld(bone: THREE.Object3D, by: THREE.Quaternion) {
+export function turnWorld(bone: THREE.Object3D, by: THREE.Quaternion) {
   bone.parent!.getWorldQuaternion(T.q3);
   const own = bone.quaternion.premultiply(T.q3).premultiply(by);
   own.premultiply(T.q3.invert());
@@ -65,7 +67,7 @@ function turnWorld(bone: THREE.Object3D, by: THREE.Quaternion) {
 }
 
 /** Bends a two-bone limb so its end reaches `target`, with the joint pushed towards `pole`. */
-function reach(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3) {
+export function reach(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3) {
   const a = T.a.setFromMatrixPosition(upper.matrixWorld), b = T.b.setFromMatrixPosition(lower.matrixWorld), c = T.c.setFromMatrixPosition(end.matrixWorld);
   const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
   const dir = T.d.copy(target).sub(a), dist = clamp(dir.length(), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.998);

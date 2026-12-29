@@ -1,10 +1,12 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
-  ARENA_HALF, BODY_HEIGHT, CROUCH_BODY_HEIGHT, CROUCH_EYE_HEIGHT, EYE_HEIGHT, rayBody, rayWall, rayWorld, type Vec3,
+  ARENA_HALF, bodySize, CROUCH_EYE_HEIGHT, EYE_HEIGHT, rayBody, rayWall, rayWorld, type Vec3,
 } from "@last16/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { FXAAPass } from "three/addons/postprocessing/FXAAPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
@@ -17,13 +19,14 @@ import { Effects } from "./fx";
 import { RARITY_COLORS, type Game, type NearbyBox, type Pulse, type Reveal, type Telegraph } from "./game";
 import { City } from "./world/City";
 import { random } from "./world/builder";
+import { rockMesh } from "./world/kit";
 
 const BOX_COLORS = { DORMANT: "#a9d8ff", UNSTABLE: "#ff9a3c", SIGNAL: "#ffe45c" } as const;
 const PULSE_COLOR = SPECIES.FEEDBACK.glow, WALL_COLOR = SPECIES.DIAMONDHEAD.glow, SLAM_COLOR = SPECIES.TOLLGAR.glow, FIRE_COLOR = SPECIES.KILNBACK.glow;
 /** Deeper than the glow, because overlapping particles add up towards white. */
-const FIRE_PARTICLE = "#1238e0";
+const FIRE_PARTICLE = "#e2430a";
 /** Must match the speed the server flies it at. */
-const FIREBALL_SPEED = 20, SHARD_SPEED = 28;
+const FIREBALL_SPEED = 20, SHARD_SPEED = 28, BOULDER_SPEED = 20, EMBER_SPEED = 42;
 /** Phones get lighter graphics to stay smooth. */
 const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
@@ -45,6 +48,9 @@ export function Scene({ game }: { game: Game }) {
   );
 }
 
+/** Set while the graphics card cannot keep up at full resolution. */
+let strained = false;
+
 /** Low sun through dust. Only the area around the player is given shadows, so they stay sharp. */
 function Atmosphere({ game }: { game: Game }) {
   const scene = useThree((s) => s.scene);
@@ -59,9 +65,15 @@ function Atmosphere({ game }: { game: Game }) {
     return () => { scene.background = scene.environment = scene.fog = null; };
   }, [scene]);
   const reach = SMALL_DEVICE ? 26 : 38, size = SMALL_DEVICE ? 1024 : 2048;
-  useFrame(() => {
+  const odd = useRef(false);
+  useFrame(({ gl }) => {
     const me = game.me, l = sun.current;
     if (!me) return;
+    // A struggling card draws the shadows every other frame. The sun may only move when they are drawn, or they would swim.
+    odd.current = !odd.current;
+    gl.shadowMap.autoUpdate = false;
+    if (strained && odd.current) return;
+    gl.shadowMap.needsUpdate = true;
     // Moves in whole shadow pixels, which keeps edges from crawling.
     const grid = (reach * 2) / size * 8, x = Math.round(me.x / grid) * grid, z = Math.round(me.z / grid) * grid;
     l.target.position.set(x, 0, z);
@@ -122,8 +134,18 @@ function Picture() {
     c.addPass(new RenderPass(scene, camera));
     c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 1.6));
     c.addPass(new OutputPass());
+    const edges = new FXAAPass();
+    edges.enabled = false;
+    c.addPass(edges);
     c.addPass(grade);
-    return { c, grade };
+    /** Swaps the multisampled picture for a far cheaper edge filter. Weak cards spend half the frame on the former. */
+    const lighten = () => {
+      if (edges.enabled) return false;
+      edges.enabled = true;
+      for (const t of [c.renderTarget1, c.renderTarget2]) { t.samples = 0; t.dispose(); }
+      return true;
+    };
+    return { c, grade, lighten };
   }, [gl, scene, camera]);
   useEffect(() => () => { composer?.c.passes.forEach((p) => p.dispose()); composer?.c.dispose(); }, [composer]);
   const apply = () => {
@@ -133,15 +155,19 @@ function Picture() {
     composer?.c.setSize(size.width, size.height);
   };
   useEffect(apply, [composer, gl, size]);
+  // Lets automated checks count what is drawn during development.
+  if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __scene: scene });
   useFrame((state, dt) => {
     const t = timing.current;
     if (dt < 0.25) { t.frames++; t.time += dt; }
     if (t.time > 1.5) {
       const fps = t.frames / t.time, most = Math.min(devicePixelRatio, SMALL_DEVICE ? 1.25 : 1.5);
       t.calm = fps > 58 ? t.calm + 1 : 0;
-      if (fps < 45 && scale.current > 0.6) { scale.current = Math.max(0.6, scale.current * 0.86); apply(); }
+      if (fps < 45 && composer?.lighten()) t.calm = 0;
+      else if (fps < 45 && scale.current > 0.6) { scale.current = Math.max(0.6, scale.current * 0.86); apply(); }
       else if (t.calm > 6 && fps > 75 && scale.current < most) { scale.current = Math.min(most, scale.current * 1.1); t.calm = 0; apply(); }
       t.frames = t.time = 0;
+      strained = scale.current < most * 0.8;
     }
     if (composer) { composer.grade.uniforms.uTime.value = state.clock.elapsedTime % 10; composer.c.render(dt); }
     else gl.render(scene, camera);
@@ -164,9 +190,9 @@ function Entities({ game }: { game: Game }) {
     }
     for (const b of game.blasts.splice(0)) {
       const at = new THREE.Vector3(b.position.x, Math.max(0.15, b.position.y), b.position.z);
-      fx.emit({ at, count: 1, color: "#dfeaff", size: 1.6, grow: 6, life: 0.14, glow: true, alpha: 0.7 });
+      fx.emit({ at, count: 1, color: "#ffe2b8", size: 1.6, grow: 6, life: 0.14, glow: true, alpha: 0.7 });
       fx.emit({ at, count: 34, color: FIRE_PARTICLE, size: 0.32, grow: -0.3, life: 0.45, speed: b.radius * 2.6, drag: 3, glow: true });
-      fx.emit({ at, count: 14, color: "#e8f0ff", size: 0.05, life: 0.6, speed: 5, gravity: 8, glow: true });
+      fx.emit({ at, count: 14, color: "#fff0c8", size: 0.05, life: 0.6, speed: 5, gravity: 8, glow: true });
       fx.emit({ at, count: 10, color: "#3b3d45", size: 0.4, grow: 1, life: 1.1, speed: 1.2, alpha: 0.3 });
     }
     for (const s of game.shatters.splice(0)) {
@@ -175,10 +201,26 @@ function Entities({ game }: { game: Game }) {
       fx.emit({ at, count: 6, color: WALL_COLOR, size: 0.07, life: 0.25, speed: 1.6, glow: true });
       if (!s.body) fx.emit({ at, count: 2, color: "#8b8378", size: 0.12, grow: 0.7, life: 0.5, speed: 0.4, alpha: 0.25 });
     }
+    for (const f of game.fizzles.splice(0)) {
+      const at = new THREE.Vector3(f.position.x, Math.max(0.05, f.position.y), f.position.z);
+      fx.emit({ at, count: 12, color: FIRE_PARTICLE, size: 0.24, grow: -0.3, life: 0.35, speed: 2.4, drag: 3, glow: true });
+      fx.emit({ at, count: 6, color: "#ffd08a", size: 0.03, life: 0.6, speed: 3, gravity: 7, glow: true });
+      if (!f.body) fx.emit({ at, count: 3, color: "#2c2826", size: 0.22, grow: 0.7, life: 0.8, speed: 0.4, alpha: 0.3 });
+    }
+    for (const c of game.crumbles.splice(0)) {
+      const at = new THREE.Vector3(c.position.x, Math.max(0.15, c.position.y), c.position.z);
+      fx.emit({ at, count: 22, color: "#4a4540", size: 0.11, life: 0.9, speed: 4.2, gravity: 9, alpha: 1 });
+      fx.emit({ at, count: 12, color: "#8b8378", size: 0.45, grow: 1.8, life: 1, speed: 1.8, alpha: 0.4 });
+    }
+    for (const s of game.punches.splice(0)) {
+      const at = new THREE.Vector3(s.position.x, s.position.y, s.position.z);
+      fx.emit({ at, count: 12, color: "#8b8378", size: 0.14, grow: 1.1, life: 0.45, speed: 2.2, alpha: 0.35 });
+      fx.emit({ at, count: 10, color: SLAM_COLOR, size: 0.05, life: 0.22, speed: 4, glow: true });
+    }
     fx.update(Math.min(dt, 0.1), camera);
     refresh([
       ...(state.avatars?.keys() ?? []), "|", ...game.boxes().map((b) => b.id), "|", ...(state.barriers?.keys() ?? []), "|",
-      ...(state.fireballs?.keys() ?? []), "|", ...(state.shards?.keys() ?? []), "|", ...(state.fires?.keys() ?? []), "|",
+      ...(state.fireballs?.keys() ?? []), "|", ...(state.shards?.keys() ?? []), "|", ...(state.boulders?.keys() ?? []), "|", ...(state.embers?.keys() ?? []), "|", ...(state.fires?.keys() ?? []), "|",
       ...game.telegraphs.keys(), "|", ...game.pulses.keys(), "|", ...game.reveals.keys(),
     ].join());
   });
@@ -191,6 +233,8 @@ function Entities({ game }: { game: Game }) {
       {[...(state.barriers?.keys() ?? [])].map((id) => <Barrier key={id} id={id} game={game} fx={fx} />)}
       {[...(state.fireballs?.keys() ?? [])].map((id) => <Fireball key={id} id={id} game={game} fx={fx} />)}
       {[...(state.shards?.keys() ?? [])].map((id) => <CrystalShard key={id} id={id} game={game} fx={fx} />)}
+      {[...(state.embers?.keys() ?? [])].map((id) => <Ember key={id} id={id} game={game} fx={fx} />)}
+      {[...(state.boulders?.keys() ?? [])].map((id) => <Boulder key={id} id={id} game={game} fx={fx} />)}
       {[...(state.fires?.keys() ?? [])].map((id) => <BurningGround key={id} id={id} game={game} fx={fx} />)}
       {[...game.telegraphs.values()].filter((t) => t.radius > 0).map((t) => <TelegraphRing key={t.castId} t={t} game={game} />)}
       {[...game.pulses.values()].map((p) => <PulseWave key={p.castId} p={p} fx={fx} />)}
@@ -201,6 +245,16 @@ function Entities({ game }: { game: Game }) {
 
 const CASE = new THREE.MeshStandardMaterial({ color: "#23272b", metalness: 0.75, roughness: 0.42 });
 const RIB = new THREE.MeshStandardMaterial({ color: "#4b4f50", metalness: 0.8, roughness: 0.35 });
+
+/** The pod's fixed parts, joined so that a pod is a handful of draws. */
+const POD = (() => {
+  const petal = (g: THREE.BufferGeometry, y: number, z: number, tilt: number) => Array.from({ length: 6 }, (_, i) => g.clone().rotateX(tilt).translate(0, y, z).rotateY((i * Math.PI) / 3));
+  return {
+    shell: mergeGeometries([new THREE.CylinderGeometry(0.52, 0.64, 0.18, 6).translate(0, 0.09, 0), ...petal(new THREE.BoxGeometry(0.32, 0.56, 0.05), 0.42, 0.47, 0.42)])!,
+    ribs: mergeGeometries([new THREE.CylinderGeometry(0.3, 0.42, 0.14, 12).translate(0, 0.24, 0), ...petal(new THREE.BoxGeometry(0.22, 0.2, 0.04), 0.72, 0.565, -0.5)])!,
+    strips: mergeGeometries(petal(new THREE.PlaneGeometry(0.035, 0.42), 0.4, 0.432, 0.42))!,
+  };
+})();
 
 /** An alien pod: six armoured petals held open around a floating core. */
 function CoreBox({ box, fx }: { box: NearbyBox; fx: Effects }) {
@@ -220,15 +274,9 @@ function CoreBox({ box, fx }: { box: NearbyBox; fx: Effects }) {
   });
   return (
     <group position={[box.x, 0, box.z]}>
-      <mesh position-y={0.09} castShadow receiveShadow material={CASE}><cylinderGeometry args={[0.52, 0.64, 0.18, 6]} /></mesh>
-      <mesh position-y={0.24} material={RIB} castShadow><cylinderGeometry args={[0.3, 0.42, 0.14, 12]} /></mesh>
-      {Array.from({ length: 6 }, (_, i) => (
-        <group key={i} rotation-y={(i * Math.PI) / 3}>
-          <mesh position={[0, 0.42, 0.47]} rotation-x={0.42} castShadow material={CASE}><boxGeometry args={[0.32, 0.56, 0.05]} /></mesh>
-          <mesh position={[0, 0.72, 0.565]} rotation-x={-0.5} castShadow material={RIB}><boxGeometry args={[0.22, 0.2, 0.04]} /></mesh>
-          <mesh position={[0, 0.4, 0.432]} rotation-x={0.42}><planeGeometry args={[0.035, 0.42]} /><meshBasicMaterial color={color} side={THREE.DoubleSide} /></mesh>
-        </group>
-      ))}
+      <mesh geometry={POD.shell} material={CASE} castShadow receiveShadow />
+      <mesh geometry={POD.ribs} material={RIB} castShadow />
+      <mesh geometry={POD.strips}><meshBasicMaterial color={color} side={THREE.DoubleSide} /></mesh>
       <group ref={crystal}>
         <mesh castShadow>
           <icosahedronGeometry args={[0.15, 0]} />
@@ -410,7 +458,7 @@ function Fireball({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
   return (
     <mesh ref={mesh}>
       <icosahedronGeometry args={[0.17, 1]} />
-      <meshBasicMaterial color={[0.9, 1.7, 5]} />
+      <meshBasicMaterial color={[5, 1.9, 0.4]} />
     </mesh>
   );
 }
@@ -432,6 +480,40 @@ function CrystalShard({ id, game, fx }: { id: string; game: Game; fx: Effects })
   return <mesh ref={mesh} geometry={GEM} material={SHARD} scale={[0.09, 0.36, 0.09]} castShadow />;
 }
 
+const EMBER = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2, 0.45) }), EMBER_SHAPE = new THREE.SphereGeometry(0.075, 10, 8).scale(1, 2.6, 1);
+/** A bolt of fire. It is drawn from the hand that threw it and joins its true path within a few metres. */
+function Ember({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const mesh = useRef<THREE.Mesh>(null!), offset = useRef<THREE.Vector3 | undefined>(undefined);
+  useFrame((_, dt) => {
+    const e = game.room.state.embers.get(id);
+    if (!e) return;
+    if (!offset.current) {
+      let near: string | undefined, best = 1.5;
+      for (const [who, a] of game.room.state.avatars.entries()) { const away = Math.hypot(a.x - e.x, a.z - e.z); if (a.powerId === "KILNBACK" && away < best) { best = away; near = who; } }
+      const palm = near && game.bodies.get(near)?.palm(game.throws.get(near)! % 2 === 1);
+      offset.current = palm ? new THREE.Vector3(palm.x - e.x, palm.y - e.y, palm.z - e.z) : new THREE.Vector3();
+    }
+    const run = Math.max(0, (game.serverNow() - e.firedAt) / 1000) * EMBER_SPEED, at = mesh.current.position.set(e.x + e.dx * run, e.y + e.dy * run, e.z + e.dz * run).addScaledVector(offset.current, Math.max(0, 1 - run / 9));
+    mesh.current.quaternion.setFromUnitVectors(UPRIGHT, ALONG.set(e.dx, e.dy, e.dz));
+    for (let i = 0; i < Math.min(4, dt * 130); i++) fx.emit({ at: P.set(at.x - e.dx * Math.random() * 0.6, at.y - e.dy * Math.random() * 0.6, at.z - e.dz * Math.random() * 0.6), count: 1, color: FIRE_PARTICLE, size: 0.17, grow: -0.3, life: 0.26, speed: 0.3, glow: true, alpha: 0.6 });
+  });
+  return <mesh ref={mesh} geometry={EMBER_SHAPE} material={EMBER} />;
+}
+
+/** A thrown piece of road, shedding grit. */
+function Boulder({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const rock = useMemo(() => rockMesh(), []);
+  useFrame((_, dt) => {
+    const b = game.room.state.boulders.get(id);
+    if (!b) return;
+    const run = Math.max(0, (game.serverNow() - b.firedAt) / 1000) * BOULDER_SPEED;
+    rock.position.set(b.x + b.dx * run, Math.max(0.2, b.y + b.dy * run), b.z + b.dz * run);
+    rock.rotation.set(run * 0.9, run * 0.5, 0);
+    if (Math.random() < dt * 60) fx.emit({ at: rock.position, count: 1, color: "#8b8378", size: 0.2, grow: 0.8, life: 0.6, speed: 0.4, alpha: 0.3 });
+  });
+  return <primitive object={rock} />;
+}
+
 const FLAME = {
   vertexShader: "varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
   fragmentShader: `uniform float uT,uK,uR;uniform vec3 uColor;varying vec2 vP;
@@ -439,7 +521,7 @@ const FLAME = {
     float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
     void main(){float r=length(vP);vec2 q=vP*uR*2.2;float f=n(q+vec2(0,uT*1.6))*.6+n(q*2.3-vec2(uT*2.1,0))*.4;
     float body=smoothstep(.38,.75,f)*(1.-smoothstep(.72,1.,r)),edge=smoothstep(.9,.96,r)*(1.-smoothstep(.97,1.,r));
-    gl_FragColor=vec4(mix(uColor*vec3(.35,.7,1.5),vec3(.5,1.1,2.4),smoothstep(.62,.85,f)),(body*.8+edge*.8+.1)*uK);}`,
+    gl_FragColor=vec4(mix(uColor*vec3(1.3,.55,.3),vec3(2.4,1.15,.3),smoothstep(.62,.85,f)),(body*.8+edge*.8+.1)*uK);}`,
 };
 /** Flames on the road. The bright rim is the exact edge of the danger. */
 function BurningGround({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
@@ -472,7 +554,8 @@ function crosshairTarget(game: Game, camera: THREE.Camera, skip: number): Vec3 {
   let reach = rayWorld(start, dir, 80);
   for (const [id, a] of game.room.state.avatars.entries()) {
     if (id === game.avatarId || !a.alive) continue;
-    reach = Math.min(reach, rayBody(start, dir, a, a.crouching ? CROUCH_BODY_HEIGHT : BODY_HEIGHT) ?? reach);
+    const { height, radius } = bodySize(a.powerId, a.crouching);
+    reach = Math.min(reach, rayBody(start, dir, a, height, radius) ?? reach);
   }
   for (const b of game.room.state.barriers.values()) reach = Math.min(reach, rayWall(start, dir, b) ?? reach);
   return start.addScaledVector(dir, reach);
@@ -505,7 +588,7 @@ function Controls({ game }: { game: Game }) {
       if (e.repeat) return;
       game.keys.add(e.code);
       if (e.code === "KeyQ") game.castAbility(game.heading());
-      if (e.code === "KeyF") game.throwShards();
+      if (e.code === "KeyF") game.secondAttack();
       if (e.code === "KeyE") game.openNearbyBox();
       if (e.code === "KeyR") game.reload();
     };
@@ -591,8 +674,9 @@ function Controls({ game }: { game: Game }) {
     if (sinceSend.current < INPUT_INTERVAL || !game.room.connection.isOpen) return;
     sinceSend.current = 0;
     const { x, z } = game.heading();
-    const fire = game.trigger.held || game.trigger.tapped;
+    const pressed = game.trigger.held || game.trigger.tapped, fire = pressed && !game.fists;
     game.trigger.tapped = false;
+    if (pressed && game.fists) game.strike();
     const target = fire ? crosshairTarget(game, camera, v.free) : undefined;
     game.room.send("input", {
       mx: x, mz: z, yaw: game.yaw, pitch: game.pitch, jump: game.keys.has("Space") || game.touch.jump,

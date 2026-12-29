@@ -2,13 +2,15 @@ import { rayBody, rayWall, rayWorld, type Vec3 } from "@last16/shared";
 import type { MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
-import { DIAMONDHEAD_PASSIVE, FEEDBACK_PASSIVE } from "../alien/AlienBalanceConfig";
+import { DIAMONDHEAD_PASSIVE, FEEDBACK_PASSIVE, INFERNIX_BOLT, TOLLGAR_PASSIVE } from "../alien/AlienBalanceConfig";
 import { BLASTER, VITALS } from "./CombatConfig";
 
 export interface CombatHooks {
   onFired(actor: Actor): void;
   onDamaged(actor: Actor): void;
   onEliminated(victim: Actor): void;
+  /** Infernix throws fire where others shoot. */
+  throwBolt?(thrower: Actor, dir: Vec3): void;
 }
 
 /** Blaster, damage, reloading, shields and barriers. */
@@ -24,12 +26,17 @@ export class CombatService {
   fire(shooter: Actor, aim: Vec3): void {
     const now = this.world.now(), { own, avatar } = shooter;
     if (!shooter.alive || avatar.revealEndsAt > now || own.reloadEndsAt > 0 || now < shooter.nextShotAt) return;
+    if (shooter.powerId === "TOLLGAR") return; // four fists, no gun
     if (own.ammo === 0) return this.reload(shooter);
+    const fire = shooter.powerId === "KILNBACK";
+    if (fire && avatar.windupEndsAt > 0) return;
     // Carries over up to one tick, so the real rate matches the configured one.
-    shooter.nextShotAt = Math.max(shooter.nextShotAt, now - 34) + BLASTER.shotIntervalMs;
-    own.ammo--;
+    shooter.nextShotAt = Math.max(shooter.nextShotAt, now - 34) + (fire ? INFERNIX_BOLT.intervalMs : BLASTER.shotIntervalMs);
+    own.ammo = Math.max(0, own.ammo - (fire ? INFERNIX_BOLT.heat : 1));
     this.enterCombat(shooter, now);
     this.hooks.onFired(shooter);
+
+    if (fire) return this.hooks.throwBolt?.(shooter, this.scatter(aim, INFERNIX_BOLT.spreadDeg));
 
     const from = shooter.eye;
     const dir = this.scatter(aim, BLASTER.spreadDeg * (now < shooter.spreadUntil ? shooter.spreadScale : 1));
@@ -37,7 +44,7 @@ export class CombatService {
     let victim: Actor | undefined, barrierId: string | undefined;
     for (const target of this.world.actors()) {
       if (target === shooter || !target.alive) continue;
-      const t = rayBody(from, dir, target.avatar, target.height);
+      const t = rayBody(from, dir, target.avatar, target.height, target.size.radius);
       if (t !== null && t < reach) { reach = t; victim = target; }
     }
     for (const [id, barrier] of this.state.barriers.entries()) {
@@ -75,6 +82,7 @@ export class CombatService {
 
   damage(victim: Actor, amount: number): void {
     if (!victim.alive || !(amount > 0)) return;
+    if (victim.powerId === "TOLLGAR") amount *= TOLLGAR_PASSIVE.damageScale;
     const { own } = victim, absorbed = Math.min(own.shield, amount);
     own.shield -= absorbed;
     own.health = Math.max(0, own.health - (amount - absorbed));

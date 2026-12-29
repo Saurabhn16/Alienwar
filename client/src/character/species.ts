@@ -7,6 +7,11 @@ export interface Pose { left: Point; right: Point; lean: number; sink: number; t
 
 export interface Species {
   body: BodyName;
+  /** Has its own skeleton, clips and textures instead of the shared human ones, and carries no gun. */
+  creature?: {
+    /** Scale of the model, and metres covered by one full cycle of each gait. */
+    size: number; walk: number; run: number;
+  };
   glow: string;
   roughness: number;
   metalness: number;
@@ -21,8 +26,8 @@ export interface Species {
   rim: number;
   /** How the change spreads: 0 arcs, 1 mist from the ground, 2 speed streaks, 3 stone blocks. */
   spread: 0 | 1 | 2 | 3;
-  /** What drifts off the finished body: 0 sparks, 1 rising wisps, 2 a wake, 3 slow motes, 4 chimney fire. */
-  motes: 0 | 1 | 2 | 3 | 4;
+  /** What drifts off the finished body: 0 sparks, 1 rising wisps, 2 a wake, 3 slow motes. */
+  motes: 0 | 1 | 2 | 3;
   /** Stance: forward lean, crouch depth and sway of the idle, in radians and metres. */
   lean: number;
   sink: number;
@@ -52,14 +57,14 @@ export const SPECIES: Record<AlienPowerId, Species> = {
     cast: { left: [-0.12, 1.35, 0.34], right: [0.12, 1.25, 0.36], lean: 0.3, sink: 0.1 },
   },
   TOLLGAR: {
-    body: "tollgar", glow: "#3fe8c8", roughness: 0.75, metalness: 0.1, grain: 40, bump: 0.45, vein: [9, 0.04, 0], rim: 0.1, motes: 3, spread: 3,
-    lean: 0.18, sink: 0.05, sway: 0.024, swayHz: 0.22, weight: 1, cameraBack: 0.5, cameraUp: 0.06, gunScale: 1.18,
+    body: "quadron", creature: { size: 1.2, walk: 1.35, run: 2.5 }, glow: "#ff5136", roughness: 0.75, metalness: 0.1, grain: 40, bump: 0.45, vein: [9, 0.04, 0], rim: 0.1, motes: 3, spread: 3,
+    lean: 0.18, sink: 0.05, sway: 0.024, swayHz: 0.22, weight: 1, cameraBack: 1.05, cameraUp: 0.3, gunScale: 1,
     entrance: { left: [0.7, 1.45, 0.3], right: [-0.7, 1.45, 0.3], lean: -0.2, sink: 0.1 },
     cast: { left: [0.3, 1.95, 0.25], right: [-0.3, 1.95, 0.25], lean: -0.2, sink: 0.12 },
   },
   KILNBACK: {
-    body: "kilnback", glow: "#4f8dff", roughness: 0.7, metalness: 0, grain: 34, bump: 0.35, vein: [9, 0.05, 0], rim: 0.12, motes: 4, spread: 0,
-    lean: 0.2, sink: 0.04, sway: 0.026, swayHz: 0.25, weight: 0.85, cameraBack: 0.35, cameraUp: 0.1, gunScale: 1.08,
+    body: "infernix", creature: { size: 1.02, walk: 1.25, run: 3 }, glow: "#ff7a1e", roughness: 0.7, metalness: 0, grain: 34, bump: 0.35, vein: [9, 0.05, 0], rim: 0.12, motes: 3, spread: 0,
+    lean: 0.2, sink: 0.04, sway: 0.026, swayHz: 0.25, weight: 0.6, cameraBack: 0.45, cameraUp: 0.14, gunScale: 1.08,
     entrance: { left: [0.7, 1.0, 0.35], right: [-0.7, 1.0, 0.35], lean: -0.3, sink: 0.1 },
     cast: { left: [0.3, 1.0, 0.5], right: [-0.45, 1.5, -0.2], lean: 0.1, sink: 0.12, twist: -0.4 },
   },

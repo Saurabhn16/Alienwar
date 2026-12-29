@@ -33,6 +33,12 @@ export function playBlast(volume: number) {
   burst(0.55, 0.5 * volume, 3200, 120);
   tone("sine", 130, 34, 0.3, 0.45 * volume);
 }
+export const playSwing = (volume: number) => burst(0.22, 0.2 * volume, 380, 1500, "bandpass");
+/** A stone fist landing. */
+export function playPunch(volume: number) {
+  burst(0.16, 0.5 * volume, 1500, 90);
+  tone("sine", 150, 42, 0.16, 0.5 * volume);
+}
 /** Glass on stone. */
 export function playShard(volume: number) {
   tone("triangle", 2600 + Math.random() * 900, 1500, 0.09, 0.1 * volume);
@@ -63,6 +69,20 @@ export function playShot(volume: number) {
   burst(0.05, 0.42 * volume, 9000, 2500);
   burst(0.26, 0.3 * volume, 2400, 180);
   tone("sine", 170, 45, 0.09, 0.32 * volume);
+}
+/** A bolt of fire leaving the hand. */
+export function playEmber(volume: number) {
+  burst(0.22, 0.3 * volume, 700, 3200, "bandpass");
+  burst(0.12, 0.25 * volume, 900, 160);
+}
+/** Asphalt tearing, then stone breaking. */
+export function playHeave(volume: number) {
+  burst(0.5, 0.35 * volume, 300, 1100, "bandpass");
+  tone("sine", 60, 95, 0.45, 0.35 * volume);
+}
+export function playCrumble(volume: number) {
+  burst(0.35, 0.5 * volume, 1800, 120);
+  tone("sine", 110, 32, 0.28, 0.6 * volume);
 }
 export function playLand(volume: number) {
   burst(0.16, 0.3 * volume, 700, 90);

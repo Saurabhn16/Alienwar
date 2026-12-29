@@ -2,12 +2,15 @@ import { useFrame } from "@react-three/fiber";
 import type { AlienPowerId } from "@last16/shared";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { RARITY_COLORS, type Game } from "../game";
+import { RARITY_COLORS, type Game, type Telegraph } from "../game";
 import type { Effects } from "../fx";
 import { playLand, playStep } from "../sound";
-import { alienMaterial, bodyUniforms, humanMaterial } from "./materials";
+import { rockMesh } from "../world/kit";
+import { Creature } from "./creature";
+import { Flame } from "./flames";
+import { alienMaterial, bodyUniforms, creatureMaterial, humanMaterial } from "./materials";
 import { Rig, type MotionInput } from "./rig";
-import { SPECIES } from "./species";
+import { SPECIES, type Pose } from "./species";
 import { createWeapon, EJECTOR, MUZZLE } from "./weapon";
 
 const { damp, clamp, smoothstep } = THREE.MathUtils;
@@ -22,7 +25,7 @@ class Body {
   readonly root = new THREE.Group();
   readonly uniforms = bodyUniforms();
   private readonly human = new Rig("soldier");
-  private alien?: Rig;
+  private alien?: Rig | Creature;
   private power?: AlienPowerId;
   private changedAt = -Infinity;
   private readonly weapon = createWeapon();
@@ -43,7 +46,7 @@ class Body {
     this.root.add(this.human.root, this.weapon.root);
   }
 
-  private dress(rig: Rig, make: (m: THREE.MeshStandardMaterial) => THREE.Material) {
+  private dress(rig: Rig | Creature, make: (m: THREE.MeshStandardMaterial) => THREE.Material) {
     const made = new Map<THREE.Material, THREE.Material>();
     for (const mesh of rig.meshes) {
       const from = mesh.material as THREE.MeshStandardMaterial;
@@ -60,12 +63,19 @@ class Body {
       for (const m of new Set(this.alien.meshes.map((x) => x.material as THREE.Material))) m.dispose();
       this.alien = undefined;
     }
+    for (const f of this.flames.values()) { this.root.remove(f.mesh); f.dispose(); }
+    this.flames.clear();
     this.power = power;
     if (!power) return;
     const s = SPECIES[power];
-    this.alien = new Rig(s.body, s);
-    this.dress(this.alien, () => alienMaterial(s, this.uniforms));
+    this.alien = s.creature ? new Creature(s.body, s) : new Rig(s.body, s);
+    this.dress(this.alien, s.creature ? (m) => creatureMaterial(m, this.uniforms) : () => alienMaterial(s, this.uniforms));
     this.root.add(this.alien.root);
+    if (power === "KILNBACK") for (const [bone, width, height] of FIRE) {
+      const f = new Flame(width, height);
+      this.flames.set(bone, f);
+      this.root.add(f.mesh);
+    }
     this.uniforms.uSpread.value = s.spread;
     this.uniforms.uEdge.value.set(s.glow);
     this.changedAt = now;
@@ -111,13 +121,17 @@ class Body {
 
     const reveal = game.reveals.get(this.id), since = now - this.changedAt;
     const gathering = reveal ? clamp((performance.now() - reveal.startedAt) / 1000, 0, 1) : 0, charging = !!reveal && !this.power;
-    const casting = a.windupEndsAt > server && this.power;
+    const swing = game.swings.get(this.id), swinging = this.alien && swing && now - swing.at < SWING ? now - swing.at : -1;
+    const casting = a.windupEndsAt > server && swinging < 0 && this.power;
     const species = this.power && SPECIES[this.power];
     let pose = species?.entrance, poseWeight = 0;
-    if (charging) { pose = GATHER; poseWeight = smoothstep(gathering, 0, 0.35); }
+    const creature = this.alien instanceof Creature ? this.alien : undefined;
+    if (creature) pose = undefined; // its clips say it all
+    else if (charging) { pose = GATHER; poseWeight = smoothstep(gathering, 0, 0.35); }
+    else if (swinging >= 0) { pose = punch(swinging, swing!.count % 2 === 0); poseWeight = 1 - smoothstep(swinging, SWING - 0.18, SWING); }
     else if (casting && species) { pose = species.cast; poseWeight = 1; }
     else if (species && reveal && since < CHANGE + ENTRANCE) poseWeight = smoothstep(since, 0.1, 0.5) * (1 - smoothstep(since, CHANGE + ENTRANCE - 0.3, CHANGE + ENTRANCE));
-    this.pose = damp(this.pose, poseWeight, 13, dt);
+    this.pose = damp(this.pose, poseWeight, swinging >= 0 ? 32 : 13, dt);
     if (pose && poseWeight > 0) this.poseShape = pose;
 
     const distance = camera.position.distanceTo(root.position);
@@ -126,13 +140,14 @@ class Body {
       aiming: mine && game.aiming, sinceShot: now - (game.firedAt.get(this.id) ?? -Infinity), sinceHurt: now - (game.hurtAt.get(this.id) ?? -Infinity),
       reload: this.reloadStart < 0 ? -1 : (now - this.reloadStart) / 1.8, dead: this.diedAt < 0 ? -1 : now - this.diedAt,
       pose: this.poseShape, poseWeight: this.pose, dashing, detailed: distance < 45,
+      act: creature && this.act(now, since, !!reveal),
     };
 
     // --- Transformation: the human burns away exactly where the alien appears.
     const morph = this.alien ? smoothstep(since, 0, CHANGE) : 0;
     u.uMorph.value = morph;
     u.uTime.value = now;
-    u.uCharge.value = damp(u.uCharge.value, charging ? 0.25 + gathering : casting ? 0.55 : 0, 8, dt);
+    u.uCharge.value = damp(u.uCharge.value, charging ? 0.25 + gathering : casting ? (creature ? 0.05 : 0.55) : 0, 8, dt);
     if (charging && reveal) u.uEdge.value.set(RARITY_COLORS[reveal.rarity]);
     else if (species) u.uEdge.value.set(species.glow);
     u.uGlow.value = 1.6 + a.level * 0.5 + (casting ? 2.5 + Math.sin(now * 45) : Math.sin(now * 2.2) * 0.35) + Math.max(0, 1 - since) * 3;
@@ -149,8 +164,11 @@ class Body {
     const near = distance < LOD_DISTANCE;
     for (const rig of [this.human, this.alien]) for (const m of rig?.meshes ?? []) m.visible = /lod1/.test(m.name) || /lod1/.test(m.parent!.name) ? !near : near;
 
+    this.weapon.detail(near);
     this.death(motion.dead);
     this.arm(shown, dt, a.alive, species?.gunScale ?? 1);
+    if (creature && this.power === "TOLLGAR") this.lift(creature, now, a.alive);
+    if (creature && this.flames.size) this.burn(creature, now, dt, a.alive ? morph * (a.opacity / 100) : Math.max(0, 1 - motion.dead / 1.2), !!casting);
     this.transformEffects(dt, { charging, gathering, since, reveal: !!reveal, x, z });
     this.cloak(a.opacity, now);
     if (shown.steps !== this.steps) {
@@ -188,12 +206,7 @@ class Body {
     if (kind === 0) fx.emit({ at: at.setY(y + 1.5 + Math.random() * 0.4), count: 2, color: glow, size: 0.028, life: 0.3, speed: 1.5, gravity: 4, glow: true });
     else if (kind === 1) fx.emit({ at, count: 1, color: glow, size: 0.035, life: 1.3, push: B.set(0, 0.3, 0), speed: 0.1, glow: true, alpha: 0.7 });
     else if (kind === 2) fx.emit({ at, count: 1, color: glow, size: 0.028, life: 0.45, push: B.copy(this.velocity).multiplyScalar(-0.15), speed: 0.15, glow: true, alpha: 0.7 });
-    else if (kind === 4) {
-      // Behind the shoulders, where the chimneys are.
-      this.alien!.bone("Spine2").getWorldPosition(at);
-      const yaw = this.root.rotation.y, side = (Math.random() - 0.5) * 0.34;
-      fx.emit({ at: at.set(at.x + Math.sin(yaw) * 0.27 + Math.cos(yaw) * side, at.y + 0.42 - Math.abs(side) * 0.6, at.z + Math.cos(yaw) * 0.27 - Math.sin(yaw) * side), count: 3, color: "#2a5cff", size: 0.13, grow: -0.2, life: 0.4, push: B.set(0, 0.9, 0), speed: 0.12, glow: true, alpha: 0.6 });
-    } else fx.emit({ at, count: 1, color: glow, size: 0.045, life: 1.1, push: B.set(0, 0.22, 0), speed: 0.08, glow: true, alpha: 0.8 });
+    else fx.emit({ at, count: 1, color: glow, size: 0.045, life: 1.1, push: B.set(0, 0.22, 0), speed: 0.08, glow: true, alpha: 0.8 });
   }
   private pose = 0;
   private poseShape = GATHER;
@@ -203,19 +216,81 @@ class Body {
     return mine || !me ? 0.45 : Math.max(0, 1 - Math.hypot(me.x - this.root.position.x, me.z - this.root.position.z) / 22);
   }
 
+  /** The clip a creature should be playing. The slam and the boulder are stretched so that they land when the server says so. */
+  private act(now: number, since: number, reveal: boolean): MotionInput["act"] {
+    const { game, id } = this, on = (clip: string, time: number, length: number) =>
+      time >= 0 && time < length ? { clip, time, weight: Math.min(1, time / 0.06, (length - time) / 0.16) } : undefined;
+    const ring = [...game.telegraphs.values()].find((t) => t.avatarId === id);
+    if (this.power === "KILNBACK") return this.burning(now, since, reveal, ring, on);
+    if (ring && ring.castId !== this.slam?.castId) this.slam = { castId: ring.castId, at: now, windup: Math.max(0.1, (ring.endsAt - ring.startsAt) / 1000) };
+    // The ring going early means that the slam was called off.
+    if (!ring && this.slam && now < this.slam.at + this.slam.windup - 0.12) this.slam = undefined;
+    const slam = this.slam && now - this.slam.at, heave = now - (game.heaves.get(id) ?? -Infinity), swing = game.swings.get(id);
+    if (slam !== undefined && slam < this.slam!.windup + 0.88) return on("slam", slam < this.slam!.windup ? (slam / this.slam!.windup) * SLAM_LANDS : SLAM_LANDS + slam - this.slam!.windup, 2.12);
+    if (heave < 1.6) return on("throw", heave < HEAVE ? (heave / HEAVE) * THROW_LEAVES : THROW_LEAVES + heave - HEAVE, 1.66);
+    if (swing && now - swing.at < 0.7) return on(PUNCHES[swing.count % 4], now - swing.at, 0.7);
+    return reveal && this.power ? on("roar", since, 1.6) : undefined;
+  }
+  /** Infernix: the fireball and the eruption share the warning ring; the fireball's has no size. */
+  private burning(now: number, since: number, reveal: boolean, ring: Telegraph | undefined, on: (clip: string, time: number, length: number) => MotionInput["act"]): MotionInput["act"] {
+    if (ring && ring.castId !== this.slam?.castId) this.slam = { castId: ring.castId, at: now, windup: Math.max(0.1, (ring.endsAt - ring.startsAt) / 1000), flare: ring.radius > 0 };
+    if (!ring && this.slam && now < this.slam.at + this.slam.windup - 0.12) this.slam = undefined;
+    if (this.slam) {
+      const { at, windup, flare } = this.slam, t = now - at, lands = flare ? 0.875 : 0.54;
+      if (t < windup + 0.75) return on(flare ? "flare" : "cast", t < windup ? (t / windup) * lands : lands + t - windup, lands + 0.75);
+    }
+    const thrown = now - (this.game.firedAt.get(this.id) ?? -Infinity);
+    if (thrown < 0.6) return { clip: this.game.throws.get(this.id)! % 2 ? "bolt_l" : "bolt_r", time: thrown, weight: Math.min(1, (0.6 - thrown) / 0.2), aims: true };
+    return reveal && this.power ? on("roar", since, 1.55) : undefined;
+  }
+  private readonly flames = new Map<string, Flame>();
+
+  /** Fire on his head and hands. It flares while he gathers a throw and dies down with him. */
+  private burn(body: Creature, now: number, dt: number, life: number, casting: boolean) {
+    const trail = B.copy(this.velocity).multiplyScalar(-0.13), thrown = Math.exp(-(now - (this.game.firedAt.get(this.id) ?? -Infinity)) * 7), left = this.game.throws.get(this.id)! % 2 === 1;
+    if (trail.length() > 0.8) trail.setLength(0.8);
+    this.heat += ((casting ? 1 : 0) - this.heat) * Math.min(1, dt * 7);
+    for (const [bone, f] of this.flames) {
+      const head = bone === "Head", mine = bone.startsWith("L") === left;
+      f.mesh.position.copy(this.root.worldToLocal(body.bone(bone).getWorldPosition(A)));
+      f.mesh.position.y += head ? 0.07 : -0.06;
+      if (head) f.mesh.position.z += 0.13; // streams off the back of the skull and leaves the face bare
+      f.update(now, trail, life * (head ? 1 + this.heat * 0.5 : 0.55 + this.heat * (this.slam?.flare || bone.startsWith("R") ? 1.5 : 0.3) + (mine ? thrown * 1.1 : 0)));
+      if (life > 0.5 && Math.random() < dt * (head ? 9 : 5)) this.fx.emit({ at: body.bone(bone).getWorldPosition(A), count: 1, color: "#ff8a2a", size: 0.022, life: 1.1, push: D.set(0, 1.1, 0), speed: 0.35, glow: true, spread: 1.5 });
+    }
+  }
+  private heat = 0;
+  private slam?: { flare?: boolean; castId: string; at: number; windup: number };
+  private rock?: THREE.Group;
+
+  /** The piece of road in his hand until it is thrown. */
+  private lift(body: Creature, now: number, alive: boolean) {
+    const t = now - (this.game.heaves.get(this.id) ?? -Infinity), held = alive && t > 0.1 && t < HEAVE;
+    if (t >= 0 && t < 0.12) this.fx.emit({ at: A.set(this.root.position.x, 0.1, this.root.position.z), count: 3, color: "#857c70", size: 0.3, grow: 1.2, life: 0.8, speed: 1.8, alpha: 0.35 });
+    if (held && !this.rock) this.root.add((this.rock = rockMesh()));
+    if (!this.rock) return;
+    this.rock.visible = held;
+    if (!held) return;
+    const palm = body.bone("RArmPalm").getWorldPosition(A), tip = body.bone("RArmDigit32").getWorldPosition(B);
+    this.rock.position.copy(this.root.worldToLocal(palm.lerp(tip, 1.4)));
+    this.rock.rotation.set(t * 2, t * 1.4, 0);
+    this.rock.scale.setScalar(smoothstep(t, 0.1, 0.25));
+  }
+
   /** Knees give way, then the body falls on its back and settles. */
   private death(t: number) {
     for (const rig of [this.human, this.alien]) {
       if (!rig) continue;
+      if (rig instanceof Creature) { rig.root.rotation.y = Math.PI; continue; } // has a clip for it
       const fall = t < 0 ? 0 : clamp((t - 0.1) / 0.62, 0, 1), k = fall * fall, settle = t > 0.72 ? Math.sin(Math.min(1, (t - 0.72) / 0.25) * Math.PI) * 0.045 : 0;
       rig.root.rotation.set(-(Math.PI / 2 - 0.04) * k + settle, Math.PI, 0, "YXZ");
       rig.root.position.set(0, 0.13 * k, 0);
     }
   }
 
-  private arm(rig: Rig, dt: number, alive: boolean, scale: number) {
+  private arm(rig: Rig | Creature, dt: number, alive: boolean, scale: number) {
     const w = this.weapon.root;
-    const wanted = this.pose > 0.6 ? 0 : 1;
+    const wanted = this.pose > 0.6 || rig instanceof Creature ? 0 : 1;
     w.visible = wanted === 1;
     this.weapon.magazine.visible = !rig.magazineOut;
     if (alive) {
@@ -297,10 +372,36 @@ class Body {
     if (active) this.weapon.root.visible = false;
   }
 
+  /** Where a bolt of fire leaves the hand. */
+  palm(left: boolean): THREE.Vector3 {
+    const at = new THREE.Vector3();
+    if (this.alien instanceof Creature) this.alien.bone(left ? "LArmDigit21" : "RArmDigit21").getWorldPosition(at);
+    else this.root.getWorldPosition(at).setY(this.root.position.y + 1.4);
+    return at;
+  }
+
   dispose() {
     this.become(undefined, 0);
     for (const m of new Set(this.human.meshes.map((x) => x.material as THREE.Material))) m.dispose();
   }
+}
+
+/** Where Infernix burns: the bone, and the width and height of the flame. */
+const FIRE = [["Head", 0.78, 0.8], ["LArmPalm", 0.4, 0.56], ["RArmPalm", 0.4, 0.56]] as const;
+
+/** Seconds into their clips at which the slam lands and the boulder leaves the hand, and the server's windup for the latter. */
+const SLAM_LANDS = 1.29, THROW_LEAVES = 0.77, HEAVE = 0.7;
+/** Upper right, lower left, upper left, lower right. */
+const PUNCHES = ["punch_ur", "punch_ll", "punch_ul", "punch_lr"];
+
+/** Seconds a punch takes to draw back, land and settle. */
+const SWING = 0.6;
+/** Draws one fist back, then drives it through with the whole trunk behind it. */
+function punch(t: number, left: boolean): Pose {
+  const back = smoothstep(t, 0, 0.14), hit = smoothstep(t, 0.15, 0.27), ease = smoothstep(t, 0.36, SWING), k = back - hit * 2;
+  const s = left ? 1 : -1, reach = 0.35 - 0.55 * back + 1.15 * hit - 0.55 * ease;
+  const fist: Pose["left"] = [s * (0.42 + 0.12 * back - 0.42 * hit), 1.28 + 0.1 * back + 0.02 * hit, reach], guard: Pose["left"] = [-s * 0.3, 1.32, 0.42 - 0.25 * hit];
+  return { left: left ? fist : guard, right: left ? guard : fist, lean: 0.12 - 0.12 * back + 0.35 * hit - 0.2 * ease, sink: 0.05 + 0.07 * hit, twist: s * 0.5 * k * (1 - ease) };
 }
 
 /** Curled around the core while it wakes. */

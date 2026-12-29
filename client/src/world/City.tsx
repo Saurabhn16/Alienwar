@@ -1,18 +1,21 @@
-import { ARENA_HALF, OBSTACLES, type Obstacle } from "@last16/shared";
+import { ARENA_HALF, OBSTACLES, STREET, type Obstacle } from "@last16/shared";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { assets, type PropName } from "../assets";
+import { Assembly, releaseKit, twoDetails, type Detail } from "./kit";
+import { cityMaterial, mainStreet, onMainStreet } from "./mainStreet";
 import { Builder, random, type MaterialName, type Random } from "./builder";
 
 type P3 = [number, number, number];
 interface Placement { x: number; y?: number; z: number; yaw?: number; scale?: number | P3; tilt?: number }
 type Placements = Map<PropName, Placement[]>;
 
-const isCar = (o: Obstacle) => o.h === 1.4, isBuilding = (o: Obstacle) => o.h >= 6, isWall = (o: Obstacle) => o.h === 3;
-const FACADES: { wall: MaterialName; tint: P3; trim: P3 }[] = [
-  { wall: "brick_wall_10", tint: [1.15, 1.02, 0.95], trim: [0.62, 0.59, 0.54] }, { wall: "damaged_plaster", tint: [0.62, 0.62, 0.6], trim: [0.42, 0.41, 0.39] },
-  { wall: "worn_brick_wall", tint: [0.92, 0.88, 0.85], trim: [0.5, 0.48, 0.45] }, { wall: "concrete_wall_008", tint: [0.7, 0.7, 0.7], trim: [0.5, 0.5, 0.5] },
-  { wall: "cracked_concrete_wall", tint: [0.62, 0.6, 0.56], trim: [0.46, 0.44, 0.42] },
+const isBuilding = (o: Obstacle) => o.h >= 6 && !o.kind, isTerrace = (o: Obstacle) => STREET.includes(o), isWall = (o: Obstacle) => o.h === 3;
+/** Each building's wall: which kit, and its paint. */
+const FACADES: { kit: "A" | "F"; paint: P3 }[] = [
+  { kit: "F", paint: [0.86, 0.82, 0.78] }, { kit: "A", paint: [0.5, 0.49, 0.44] }, { kit: "A", paint: [0.36, 0.41, 0.4] }, { kit: "F", paint: [0.78, 0.76, 0.76] },
+  { kit: "A", paint: [0.52, 0.38, 0.29] }, { kit: "A", paint: [0.55, 0.47, 0.34] },
 ];
 const SHOPS = ["HALDEN DRUGS", "24H DINER", "KESTREL BOOKS", "MERIDIAN BANK", "TOOLS & PAINT", "LUCKY LAUNDRY", "CORNER GROCER", "RADIO REPAIR", "HOTEL ORRIN", "BUTCHER", "PAWN · LOANS", "CAFÉ LUME"];
 
@@ -24,6 +27,7 @@ export function City() {
     if (!o.userData.shared) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
     if (o instanceof THREE.InstancedMesh) o.dispose();
   }), [city]);
+  useEffect(() => releaseKit, []);
   return <primitive object={city} />;
 }
 
@@ -32,19 +36,20 @@ function createCity() {
   const put = (name: PropName, p: Placement) => void (props.get(name) ?? props.set(name, []).get(name)!).push(p);
   const signs: { text: string; at: P3; yaw: number; width: number }[] = [];
   streets(b, r, put);
-  let shop = 0, car = 0;
+  let shop = 0, car = 0, house = 0, ruins = 0;
+  const structures: THREE.Object3D[] = [], litter = new Assembly();
   OBSTACLES.forEach((o, i) => {
     const own = random(700 + i * 31);
-    if (isBuilding(o)) building(b, o, own, put, (at, yaw, width) => signs.push({ text: SHOPS[shop++ % SHOPS.length], at, yaw, width }), FACADES[i % FACADES.length]);
-    else if (isWall(o)) ruin(b, o, own);
-    else if (isCar(o)) {
-      const yaw = o.w > o.d ? Math.PI / 2 : 0;
-      if (car++ % 3 === 2) put("covered_car", { x: o.x, z: o.z, yaw: yaw + own.range(-0.05, 0.05) });
-      else wreck(b, o, own, yaw, put);
-    } else cover(b, o, own, put);
+    if (isTerrace(o)) return;
+    if (isBuilding(o)) structures.push(building(o, own, put, (at, yaw, width) => signs.push({ text: SHOPS[shop++ % SHOPS.length], at, yaw, width }), FACADES[house++ % FACADES.length]));
+    else if (isWall(o)) structures.push(ruin(o, ruins++));
+    else if (o.kind) furnish(o, own, put, () => CARS[car++ % CARS.length]);
+    else cover(b, o, own, put);
   });
-  outskirts(b, random(99));
-  group.add(b.build(), ...signs.map(sign), ...instances(props));
+  scatter(litter, random(2024));
+  outskirts(put, structures, random(99));
+  dressStreet(put);
+  group.add(mainStreet(), wires(), b.build(cityMaterial), litter.build(false), ...structures, ...signs.map(sign), ...instances(props));
   group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
   return group;
 }
@@ -62,20 +67,23 @@ function streets(b: Builder, r: Random, put: (n: PropName, p: Placement) => void
     return v;
   };
   for (let x = -half; x < half; x += step) for (let z = -half; z < half; z += step)
-    b.quad("asphalt_02", [x, 0, z + step], [x + step, 0, z + step], [x + step, 0, z], [x, 0, z], [shade(x, z + step), shade(x + step, z + step), shade(x + step, z), shade(x, z)]);
+    if (!onMainStreet(x, z)) b.quad("asphalt_02", [x, 0, z + step], [x + step, 0, z + step], [x + step, 0, z], [x, 0, z], [shade(x, z + step), shade(x + step, z + step), shade(x + step, z), shade(x, z)]);
   const free = (x: number, z: number, gap: number) => !OBSTACLES.some((o) => Math.abs(x - o.x) < o.w / 2 + gap && Math.abs(z - o.z) < o.d / 2 + gap);
 
-  for (const o of OBSTACLES.filter(isBuilding)) {
-    // Pavement around each building, with a slim kerb
-    const m = 2.1, y = 0.018, x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2;
-    const strip = (ax: number, az: number, bx: number, bz: number, s: [number, number, number, number]) => b.quad("concrete_pavement", [ax, y, bz], [bx, y, bz], [bx, y, az], [ax, y, az], s, [0.62, 0.62, 0.62]);
-    strip(x0 - m, z1, x1 + m, z1 + m, [0.85, 0.85, 0.42, 0.42]);
-    strip(x0 - m, z0 - m, x1 + m, z0, [0.42, 0.42, 0.85, 0.85]);
-    strip(x0 - m, z0, x0, z1, [0.85, 0.42, 0.42, 0.85]);
-    strip(x1, z0, x1 + m, z1, [0.42, 0.85, 0.85, 0.42]);
+  for (const o of OBSTACLES.filter((o) => isBuilding(o) && !isTerrace(o))) {
+    // Pavement around each building: loose slabs behind a kerb
+    const m = 2.1, x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2;
+    const slabs = (ax: number, az: number, bx: number, bz: number) => {
+      const long = bx - ax > bz - az, len = long ? bx - ax : bz - az, n = Math.round(len / 1.5);
+      for (let i = 0; i < n; i++) {
+        const t = ((i + 0.5) * len) / n, d = len / n - 0.014;
+        b.box("concrete_pavement", long ? ax + t : (ax + bx) / 2, r.range(-0.006, 0.006), long ? (az + bz) / 2 : az + t, long ? d : bx - ax, 0.07, long ? bz - az : d, { roll: r.range(-0.004, 0.004), tint: [0.72, 0.71, 0.69], shade: r.range(0.85, 1) });
+      }
+    };
+    slabs(x0 - m, z1, x1 + m, z1 + m); slabs(x0 - m, z0 - m, x1 + m, z0); slabs(x0 - m, z0, x0, z1); slabs(x1, z0, x1 + m, z1);
     for (const s of [-1, 1]) {
-      b.box("concrete_wall_008", o.x, 0.014, o.z + s * (o.d / 2 + m), o.w + m * 2 + 0.16, 0.028, 0.16, { tint: [0.6, 0.6, 0.6] });
-      b.box("concrete_wall_008", o.x + s * (o.w / 2 + m), 0.014, o.z, 0.16, 0.028, o.d + m * 2 + 0.16, { tint: [0.6, 0.6, 0.6] });
+      b.box("concrete_wall_008", o.x, 0.0, o.z + s * (o.d / 2 + m), o.w + m * 2 + 0.18, 0.13, 0.18, { tint: [0.7, 0.69, 0.67] });
+      b.box("concrete_wall_008", o.x + s * (o.w / 2 + m), 0.0, o.z, 0.18, 0.13, o.d + m * 2 + 0.18, { tint: [0.7, 0.69, 0.67] });
     }
     // Street lamps stand hard against a corner, where nobody can walk.
     if (r() < 0.75) put("street_lamp_01", { x: r() < 0.5 ? x0 - 0.12 : x1 + 0.12, z: r() < 0.5 ? z0 - 0.12 : z1 + 0.12, yaw: r.pick([0, Math.PI / 2]), scale: 1.15, tilt: r() < 0.25 ? r.range(0.05, 0.12) : 0 });
@@ -90,161 +98,105 @@ function streets(b: Builder, r: Random, put: (n: PropName, p: Placement) => void
     if (!free(x + i * 0.95, z, 1.4)) continue;
     b.quad("paint", [x + i * 0.95 - 0.24, 0.008, z + 1.4], [x + i * 0.95 + 0.24, 0.008, z + 1.4], [x + i * 0.95 + 0.24, 0.008, z - 1.4], [x + i * 0.95 - 0.24, 0.008, z - 1.4], [0.5, r.range(0.25, 0.6), 0.5, r.range(0.25, 0.6)], [0.8, 0.79, 0.74]);
   }
-  // Scattered litter: small enough to step over, so it never hides or blocks anyone.
-  for (let i = 0; i < 420; i++) {
-    const x = r.range(-59, 59), z = r.range(-59, 59);
-    if (!free(x, z, 0.2)) continue;
-    const s = r.range(0.04, 0.16);
-    b.box(r() < 0.7 ? "rubble" : "worn_brick_wall", x, s * 0.25, z, s * r.range(0.8, 2), s * 0.6, s, { yaw: r.range(0, 6), roll: r.range(-0.2, 0.2), tint: [0.75, 0.72, 0.68] });
-  }
+  for (const [x, z] of [[-6.4, -26.4], [20.4, -21.6], [4, 2], [-20, 6], [30, 22], [6, 30], [-36, 26], [36, -12], [-28, -12], [-6, 46], [16, -46], [46, 12]] as const) if (free(x, z, 0.5)) put("manhole", { x, z, y: -0.062, yaw: x });
   for (let i = 0; i < 90; i++) {
     const x = r.range(-59, 59), z = r.range(-59, 59), a = r.range(0, 6), w = r.range(0.1, 0.16);
     if (free(x, z, 0.4)) b.box("paint", x, 0.012, z, w, 0.003, w * 1.4, { yaw: a, tint: [0.62, 0.6, 0.54] });
   }
 }
 
-/** Broken masonry heaped against the foot of a wall, no deeper than a player's own radius. */
-function heap(b: Builder, r: Random, x: number, z: number, along: number, axis: "x" | "z", out: number, m: MaterialName) {
-  for (let i = 0; i < along * 5; i++) {
-    const t = r.range(-along / 2, along / 2), d = r.range(0, 0.3), s = r.range(0.1, 0.3) * (1 - d), px = axis === "x" ? x + t : x + out * d, pz = axis === "x" ? z + out * d : z + t;
-    b.box(r() < 0.6 ? m : "rubble", px, s * 0.3 + (0.3 - d) * 0.35 * r(), pz, s * r.range(1, 1.8), s, s, { yaw: r.range(0, 6), roll: r.range(-0.6, 0.6), shade: r.range(0.55, 0.95) });
+/** Loose things along the main street. All of them stand hard against a wall or sit above head height. */
+function dressStreet(put: (n: PropName, p: Placement) => void) {
+  for (const [x, north, tilt] of [[-32.6, 1, 0], [-0.4, 1, 0.06], [12.3, 1, 0], [-23.7, 0, 0], [-0.3, 0, 0], [23.6, 0, -0.08]] as const) put("street_lamp_01", { x, z: north ? -30.75 : -20.25, yaw: north ? 0 : Math.PI, scale: 1.15, tilt });
+  for (const x of [-23, 8.4]) put("modular_fire_escape", { x, y: ESCAPE_Y, z: -30.35, scale: 0.82 });
+  put("modular_fire_escape", { x: -6.5, y: ESCAPE_Y, z: -20.65, yaw: Math.PI, scale: 0.82 });
+  for (const [x, y] of [[-29.6, 3.55], [2.2, 6.5], [4.9, 9.5]] as const) put("exterior_aircon_unit", { x, y, z: -30.8, scale: 0.62 });
+  for (const [x, z] of [[-19.3, -30.7], [-18.7, -30.6], [11.4, -30.7], [-12.5, -20.3], [23.2, -20.35], [16.2, -30.7]] as const) put("trashbag", { x, z, yaw: x * 7, scale: 0.9 });
+  for (const [x, z, yaw] of [[-14.6, -30.8, 0], [15.4, -30.8, 0], [-8.7, -20.2, Math.PI]] as const) put("utility_box_01", { x, z, yaw });
+  // A checkpoint that was left in a hurry: cones around the army truck
+  for (const [x, z] of [[12.6, -25.4], [12.4, -23.9], [12.7, -22.6], [21.4, -25.6], [-33.2, -24.9], [-33.3, -20.8]] as const) put("traffic_cone", { x, z, yaw: x * 3 });
+  for (const [x, z] of [[-24.6, -20.4], [8.6, -20.4]] as const) put("stop_sign", { x, z, yaw: x < 0 ? -Math.PI / 2 : Math.PI / 2, tilt: x < 0 ? 0 : 0.07 });
+  for (const [x, z] of [[-1.2, -30.7], [20.6, -20.3]] as const) put("fire_hydrant", { x, z, scale: 0.8 });
+  for (const [x, z] of [[-22.4, -30.6], [10.2, -20.4], [27.6, -30.6]] as const) put("metal_trash_can", { x, z, yaw: x });
+}
+
+/** Broken stone lying about: small enough to step over, so it never hides or blocks anyone. */
+function scatter(a: Assembly, r: Random) {
+  for (let i = 0; i < 520; i++) {
+    const x = r.range(-59, 59), z = r.range(-59, 59), s = r.range(0.03, 0.17) * (r() < 0.8 ? 0.7 : 1);
+    if (OBSTACLES.some((o) => Math.abs(x - o.x) < o.w / 2 + 0.2 && Math.abs(z - o.z) < o.d / 2 + 0.2)) continue;
+    a.add(`chunk_${i % 4}`, place(x, s * 0.2, z, r.range(0, 6), s), "near");
   }
 }
 
-function building(b: Builder, o: Obstacle, r: Random, put: (n: PropName, p: Placement) => void, addSign: (at: P3, yaw: number, width: number) => void, f: (typeof FACADES)[number]) {
-  const floors = Math.max(2, Math.round(o.h / 3)), ground = Math.min(3.1, o.h / floors + 0.2), floorH = (o.h - ground) / (floors - 1), signSide = r.pick([0, 1, 2, 3]);
-  const wounded = r() < 0.55 ? Math.floor(r() * 4) : -1;
+const place = (x: number, y: number, z: number, yaw = 0, scale = 1) => new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(scale, scale, scale)).setPosition(x, y, z);
+
+/** A building made of kit bays, in two levels of detail. Its walls stand exactly on the obstacle's sides. */
+function building(o: Obstacle, r: Random, put: (n: PropName, p: Placement) => void, addSign: (at: P3, yaw: number, width: number) => void, f: (typeof FACADES)[number]) {
+  const floors = Math.round(o.h / 3), signSide = r.pick([0, 1, 2, 3]), wounded = (signSide + r.pick([0, 1, 3])) % 4, { kit, paint } = f, parts: ((a: Assembly, d: Detail) => void)[] = [];
+  const add = (name: string, m: THREE.Matrix4, skip?: RegExp) => parts.push((a, d) => a.add(`${kit}_${name}`, m, d, paint, skip));
+  const slab = (material: string, m: THREE.Matrix4, w: number, h: number, d: number) => parts.push((a) => a.slab(material, m, w, h, d));
+  const style = r.pick(["01", "02", "03"]), upper = kit === "A" ? r.pick(["window_centered_large_", "window_centered_double_"]) + style : r.pick(["window_tall_large_02", "window_centered_large_02"]);
+  const narrow = kit === "A" ? `window_centered_small_${style}` : "window_centered_medium_02";
   for (let side = 0; side < 4; side++) {
-    const yaw = (side * Math.PI) / 2, len = side % 2 ? o.d : o.w, depth = (side % 2 ? o.w : o.d) / 2, c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
-    /** Facade coordinates: u to the right, v up, n outwards. */
-    const at = (u: number, v: number, n: number): P3 => [o.x + u * c + (depth + n) * s, v, o.z - u * s + (depth + n) * c];
-    const face = (m: MaterialName, u0: number, v0: number, u1: number, v1: number, n: number, tint: P3, shade?: [number, number, number, number]) =>
-      b.quad(m, at(u0, v0, n), at(u1, v0, n), at(u1, v1, n), at(u0, v1, n), shade ?? [dark(v0), dark(v0), dark(v1), dark(v1)], tint);
-    const slab = (m: MaterialName, u: number, v: number, w: number, h: number, n0: number, n1: number, tint: P3, shade = 1) => {
-      const p = at(u, v, (n0 + n1) / 2);
-      b.box(m, p[0], p[1], p[2], w, h, n1 - n0, { yaw, tint, shade, bottom: true });
-    };
-    // Soot below each storey and near the street
-    const dark = (v: number) => 0.55 + 0.45 * Math.min(1, v / 2.2);
-    const bays = Math.max(2, Math.floor(len / 2.1)), bay = len / bays, trim = f.trim;
-
-    for (let floor = 0; floor < floors; floor++) {
-      const v0 = floor ? ground + (floor - 1) * floorH : 0, v1 = floor ? v0 + floorH : ground;
+    const yaw = (side * Math.PI) / 2, len = side % 2 ? o.d : o.w, depth = (side % 2 ? o.w : o.d) / 2, bays = Math.round(len / 3), c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
+    /** Facade coordinates: u from the left corner, v up, n outwards; `at` is in the world, `local` around the building's centre. */
+    const local = (u: number, v: number, n: number): P3 => [(u - len / 2) * c + (depth + n) * s, v, -(u - len / 2) * s + (depth + n) * c];
+    const at = (u: number, v: number, n: number): P3 => { const p = local(u, v, n); return [p[0] + o.x, p[1], p[2] + o.z]; };
+    const bay = (u: number, v: number, n = 0, roll = 0) => { const p = local(u, v, n); return place(p[0], p[1], p[2], yaw).multiply(new THREE.Matrix4().makeRotationZ(roll)); };
+    const front = side === signSide, door = Math.floor(bays / 2), blast = side === wounded && bays > 1 && !(front && floors < 3) ? [Math.min(bays - 1, r.pick([0, 1, 2])), floors - 1] : undefined;
+    for (let v = 0; v < floors; v++) {
       for (let i = 0; i < bays; i++) {
-        const u0 = -len / 2 + i * bay, u1 = u0 + bay, mid = (u0 + u1) / 2, shopfront = floor === 0, door = shopfront && i === Math.floor(bays / 2);
-        const w = shopfront ? bay * 0.8 : Math.min(1.25, bay * 0.58), lo = v0 + (shopfront ? (door ? 0.02 : 0.55) : floorH * 0.3), hi = v1 - (shopfront ? 0.72 : floorH * 0.18);
-        const a = mid - w / 2, e = mid + w / 2, broken = side === wounded && floor === floors - 1 && r() < 0.7;
-        const deep = -0.22;
-        face(f.wall, u0, v0, u1, lo, 0, f.tint);
-        face(f.wall, u0, hi, u1, v1, 0, f.tint);
-        face(f.wall, u0, lo, a, hi, 0, f.tint);
-        face(f.wall, e, lo, u1, hi, 0, f.tint);
-        // Sides of the opening
-        const t: P3 = [f.tint[0] * 0.7, f.tint[1] * 0.7, f.tint[2] * 0.7];
-        b.quad(f.wall, at(a, lo, 0), at(a, lo, deep), at(a, hi, deep), at(a, hi, 0), [0.9, 0.35, 0.3, 0.7], t);
-        b.quad(f.wall, at(e, lo, deep), at(e, lo, 0), at(e, hi, 0), at(e, hi, deep), [0.35, 0.9, 0.7, 0.3], t);
-        b.quad(f.wall, at(a, hi, deep), at(e, hi, deep), at(e, hi, 0), at(a, hi, 0), [0.25, 0.25, 0.5, 0.5], t);
-        b.quad(f.wall, at(a, lo, 0), at(e, lo, 0), at(e, lo, deep), at(a, lo, deep), [1, 1, 0.45, 0.45], t);
-        if (broken) {
-          face("dark", a, lo, e, hi, deep, [0.012, 0.011, 0.01], [1, 1, 1, 1]);
-          for (let k = 0; k < 7; k++) slab(f.wall, r.range(a, e), lo + r.range(0, 0.35), r.range(0.15, 0.45), r.range(0.12, 0.4), deep, r.range(-0.1, 0.06), f.tint, 0.7);
-          for (let k = 0; k < 3; k++) slab("steel", r.range(a, e), hi - 0.2, 0.018, r.range(0.3, 0.7), -0.12, -0.1, [0.12, 0.07, 0.04]);
-          face("dark", u0 + 0.05, hi, u1 - 0.05, Math.min(v1, hi + 0.5), 0.004, [0.03, 0.028, 0.026], [1, 1, 1, 1]);
-          continue;
-        }
-        if (shopfront && !door && r() < 0.42) {
-          // Rolled-down shutter
-          face("rusty_painted_metal", a, lo, e, hi, -0.1, r.pick<P3>([[0.34, 0.42, 0.44], [0.42, 0.4, 0.34], [0.5, 0.34, 0.28]]), [0.6, 0.6, 0.85, 0.85]);
-          for (let v = lo + 0.12; v < hi; v += 0.14) slab("steel", mid, v, w, 0.02, -0.1, -0.075, [0.14, 0.14, 0.14]);
-          continue;
-        }
-        // Dim room behind the glass
-        face("dark", a, lo, e, hi, deep, [0.022, 0.024, 0.026], [1, 1, 0.4, 0.4]);
-        const frame: P3 = shopfront ? [0.05, 0.05, 0.052] : [0.16, 0.15, 0.13], bar = shopfront ? 0.06 : 0.05;
-        for (const u of [a + bar / 2, e - bar / 2, ...(door ? [] : [mid])]) slab("paint", u, (lo + hi) / 2, bar, hi - lo, -0.17, -0.11, frame);
-        for (const v of [lo + bar / 2, hi - bar / 2, ...(shopfront ? [] : [lo + (hi - lo) * 0.55])]) slab("paint", mid, v, w, bar, -0.17, -0.11, frame);
-        const fate = r();
-        if (door) {
-          slab("paint", mid - w * 0.24, (lo + hi) / 2 - 0.1, w * 0.46, hi - lo - 0.25, -0.16, -0.12, [0.09, 0.075, 0.06]);
-          slab("steel", mid - 0.09, 1.02, 0.03, 0.3, -0.12, -0.08, [0.3, 0.28, 0.25]);
-        } else if (fate < 0.2) {
-          // Boarded up in a hurry
-          for (let k = 0; k < 4; k++) {
-            const p = at(mid + r.range(-0.04, 0.04), lo + (hi - lo) * (0.14 + k * 0.24), 0.02);
-            b.box("paint", p[0], p[1], p[2], w * 1.12, 0.19, 0.03, { yaw, roll: r.range(-0.09, 0.09), tint: [0.2 * r.range(0.8, 1.2), 0.15, 0.095] });
-          }
-        } else for (const [g0, g1] of shopfront ? [[a, mid], [mid, e]] : [[a, mid], [mid, e]]) {
-          // Whole panes reflect the sky; broken ones leave shards in the frame.
-          if (fate > 0.62) { const n = -0.14 + r.range(-0.004, 0.004); b.quad("glass", at(g0, lo, n), at(g1, lo, n), at(g1, hi, n + r.range(-0.006, 0.006)), at(g0, hi, n), 1, [0.075, 0.085, 0.088]); continue; }
-          for (let k = 0; k < 5; k++) {
-            const top = r() < 0.4, u = r.range(g0, g1 - 0.1), wide = r.range(0.1, 0.3), tall = r.range(0.12, 0.6) * (top ? -1 : 1), base = top ? hi : lo, tip = Math.min(g1, u + wide * r());
-            const pts: [P3, P3, P3] = [at(u, base, -0.14), at(Math.min(g1, u + wide), base, -0.14), at(tip, base + tall, -0.14)];
-            if (top) b.quad("glass", pts[1], pts[0], pts[2], pts[2], 1, [0.1, 0.115, 0.12]);
-            else b.quad("glass", pts[0], pts[1], pts[2], pts[2], 1, [0.1, 0.115, 0.12]);
-          }
-        }
-        if (!shopfront) {
-          slab("concrete_wall_008", mid, lo - 0.05, w + 0.24, 0.1, -0.02, 0.1, trim);
-          slab("concrete_wall_008", mid, hi + 0.09, w + 0.2, 0.18, -0.02, 0.05, trim);
-          // Rain streaks under the sill
-          b.quad("dark", at(a + 0.05, lo - 0.75, 0.003), at(a + 0.16, lo - 0.75, 0.003), at(a + 0.2, lo - 0.1, 0.003), at(a, lo - 0.1, 0.003), 1, [0.05, 0.047, 0.042]);
-          if (r() < 0.1) { const p = at(mid, lo - 0.02, 0.17); put("exterior_aircon_unit", { x: p[0], y: p[1], z: p[2], yaw, scale: 0.62 }); }
-        }
+        const y = v * 3, u = i * 3, hit = blast?.[0] === i && blast[1] === v;
+        if (v) add("cornice", bay(u, y - 0.1));
+        if (v === floors - 1 && !hit) add("crown", bay(u, floors * 3 - (kit === "A" ? 0.1 : 0.15)));
+        if (hit) { add(`blast_${r.pick([0, 1])}`, bay(u, y)); continue; }
+        let name: string | undefined = i === 0 || i === bays - 1 ? narrow : upper, wide = 1;
+        if (!v && front) {
+          if (i === door) name = "door_centered_large_01";
+          else if (kit === "F" && i === 0 && door >= 2) { name = "door_garage_centered_01"; wide = 2; }
+          else if (kit === "F") name = "door_recessed_small_01";
+        } else if (!v && i === 0 && (side + 2) % 4 === signSide) name = "door_centered_small_01";
+        else if (!front && r() < 0.28) name = undefined;
+        if (!name?.startsWith("door") && !v) add("dado", bay(u, 0));
+        if (!name) { add("wall", bay(u, y)); continue; }
+        const fate = r(), window = name.startsWith("window"), broken = window && fate < 0.42;
+        add(name, bay(u, y), broken ? /glass/ : undefined);
+        slab("dark", bay(u + wide * 1.5, y + 1.5, -0.62), wide * 3, 3, 0.02);
+        if (wide === 2) { add("dado", bay(u, 0)); if (v === floors - 1) add("crown", bay(u + 3, floors * 3 - 0.15)); i++; }
+        if (!window) continue;
+        // Boarded up in a hurry, or a blind left hanging
+        if (fate > 0.42 && fate < 0.58) for (let k = 0; k < 4; k++) slab("wood", bay(u + 1.5 + r.range(-0.06, 0.06), y + 0.85 + k * 0.43, 0.1, r.range(-0.1, 0.1)), kit === "A" && name === narrow ? 1.5 : 2.3, 0.2, 0.035);
+        else if (fate > 0.76) slab("cloth", bay(u + 1.5 + r.pick([-0.45, 0.45]), y + 1.5, -0.3, r.range(-0.05, 0.05)), 0.8, 1.7, 0.02);
       }
-      slab("concrete_wall_008", 0, v1 - 0.02, len + 0.1, floor ? 0.12 : 0.2, -0.05, floor ? 0.06 : 0.11, trim);
+      for (let i = 0; i <= bays; i++) if (i === 0 || i === bays || kit === "F") if (!(blast && blast[1] === v && (i === blast[0] || i === blast[0] + 1) && i > 0 && i < bays)) add("pier", bay(i * 3, v * 3));
     }
-    // Corner piers, plinth and drainpipe
-    for (const u of [-1, 1]) slab("concrete_wall_008", u * (len / 2 - 0.17), o.h / 2, 0.34, o.h, -0.05, 0.045, trim, 0.9);
-    slab("concrete_wall_008", 0, 0.2, len + 0.06, 0.4, -0.05, 0.05, trim, 0.62);
-    slab("steel", len / 2 - 0.45, o.h / 2, 0.09, o.h, 0.05, 0.14, [0.1, 0.1, 0.095]);
-    if (side === signSide) { const w = Math.min(len * 0.8, 5); slab("steel", 0, ground - 0.36, w + 0.12, 0.6, 0.02, 0.12, [0.035, 0.035, 0.038]); addSign(at(0, ground - 0.36, 0.124), yaw, w); }
-    else if (r() < 0.4) {
-      // Torn awning
-      const n = 0.62, w = bay * 1.4, v = ground - 0.3, tint = r.pick<P3>([[0.2, 0.055, 0.045], [0.06, 0.11, 0.1], [0.2, 0.17, 0.11]]);
-      for (let k = 0; k < 6; k++) { const a = -w / 2 + (k * w) / 6, e = a + w / 6, d = r() < 0.2 ? 0.25 : n * r.range(0.9, 1), q: P3 = k % 2 ? tint : [0.4, 0.38, 0.33];
-        b.quad("paint", at(a, v - 0.42, d), at(e, v - 0.42, d), at(e, v, 0.05), at(a, v, 0.05), [0.9, 0.9, 0.6, 0.6], q); b.quad("paint", at(e, v - 0.42, d), at(a, v - 0.42, d), at(a, v, 0.05), at(e, v, 0.05), 0.35, q); }
-    } else if (floors > 2 && len > 6.5 && r() < 0.6) { const p = at(-len * 0.12, 3.7, 0.62); put("modular_fire_escape", { x: p[0], y: p[1], z: p[2], yaw, scale: 0.82 }); }
-    if (side === wounded || r() < 0.25) { const p = at(r.range(-len / 4, len / 4), 0, 0); heap(b, r, p[0], p[2], r.range(1.4, 3), side % 2 ? "z" : "x", side % 2 ? s : c, f.wall); }
-    const junk = at(r.range(-len * 0.35, len * 0.35), 0, 0.24), what = r();
-    if (what < 0.35) put("trashbag", { x: junk[0], z: junk[2], yaw: r.range(0, 6), scale: 0.85 });
-    else if (what < 0.55) put("utility_box_01", { x: junk[0], z: junk[2], yaw, scale: 0.95 });
-    else if (what < 0.7) put("fire_hydrant", { x: junk[0], z: junk[2], yaw, scale: 0.8 });
-    else if (what < 0.8) put("old_tyre", { x: junk[0], y: 0.3, z: junk[2], yaw, tilt: 0.2 });
-    // Parapet, bitten away on the damaged side
-    for (let u = -len / 2; u < len / 2 - 0.01; u += 0.5) { const h = side === wounded ? r.range(0.05, 0.6) : 0.55; slab(f.wall, u + 0.25, o.h + h / 2, 0.5, h, -0.24, 0, f.tint); }
+    if (front) { const p = at(door * 3 + 1.5, 3.12, 0.17), w = 2.9; addSign(p, yaw, w); slab("rust", bay(door * 3 + 1.5, 3.12, 0.13), w + 0.1, 0.58, 0.05); }
+    else if (o.h >= 11 && bays > 2) { const p = at(4.5, ESCAPE_Y, 0.62); put("modular_fire_escape", { x: p[0], y: p[1], z: p[2], yaw, scale: 0.82 }); }
+    if (r() < 0.5) { const p = at(r.range(1.5, len - 1.5), 3.6 + 3 * Math.floor(r() * (floors - 1)), 0.2); put("exterior_aircon_unit", { x: p[0], y: p[1], z: p[2], yaw, scale: 0.62 }); }
+    // Masonry below the hole; elsewhere now and then. Never in front of a door.
+    const fallen = blast ? blast[0] * 3 + 1.5 : r() < 0.35 ? r.pick([1.5, len - 1.5]) : -1, blocked = front && Math.floor(fallen / 3) === door;
+    if (fallen > 0 && !blocked) { const p = local(fallen, 0, 0), k = r.pick([0, 1, 2]); parts.push((a, d) => a.add(`rubble_${k}`, place(p[0], 0, p[2], yaw), d)); }
+    const junk = at(r.pick([0.6, len - 0.6]), 0, 0.3), what = r();
+    if (what < 0.4) for (const k of [0, 0.55]) put("trashbag", { x: junk[0] + k * c, z: junk[2] - k * s, yaw: r.range(0, 6), scale: 0.85 });
+    else if (what < 0.6) put("utility_box_01", { x: junk[0], z: junk[2], yaw, scale: 0.95 });
+    else if (what < 0.72) put("fire_hydrant", { x: junk[0], z: junk[2], yaw, scale: 0.8 });
+    else if (what < 0.86) put("metal_trash_can", { x: junk[0], z: junk[2], yaw: r.range(0, 6) });
   }
-  b.box("concrete_wall_008", o.x, o.h - 0.05, o.z, o.w - 0.4, 0.1, o.d - 0.4, { tint: [0.35, 0.35, 0.34] });
-  // Roof: stairwell, vents, water tank, aerials
-  b.box(f.wall, o.x + o.w * 0.18, o.h + 1.05, o.z - o.d * 0.14, 2, 2.1, 1.8, { tint: f.tint, shade: 0.9 });
-  if (r() < 0.55) {
-    const x = o.x - o.w * 0.2, z = o.z + o.d * 0.15;
-    for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.box("steel", x + i * 0.62, o.h + 0.8, z + j * 0.62, 0.09, 1.6, 0.09, { tint: [0.09, 0.075, 0.06] });
-    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; b.box("paint", x + Math.cos(a) * 0.8, o.h + 2.3, z + Math.sin(a) * 0.8, 0.12, 1.5, 0.55, { yaw: -a, tint: [0.16, 0.115, 0.075] }); }
-    b.box("steel", x, o.h + 3.1, z, 1.5, 0.12, 1.5, { yaw: 0.78, tint: [0.1, 0.09, 0.08] });
-  }
-  for (let i = 0; i < 2; i++) put("exterior_aircon_unit", { x: o.x + r.range(-0.3, 0.1) * o.w, y: o.h, z: o.z + r.range(-0.3, 0.3) * o.d, yaw: r.pick([0, Math.PI / 2]) });
-  b.box("steel", o.x + o.w * 0.3, o.h + 1.9, o.z + o.d * 0.25, 0.05, 3.8, 0.05, { tint: [0.08, 0.08, 0.08] });
+  // Roof: deck, stairhead, tank and vents
+  slab("surf:concrete_wall_008", place(0, o.h + 0.02, 0), o.w - 0.1, 0.08, o.d - 0.1);
+  const sx = o.w * 0.18, sz = -o.d * 0.14;
+  for (let k = 0; k < 4; k++) { const yaw = (k * Math.PI) / 2; add(k ? "wall" : "door_centered_small_01", place(sx, o.h, sz, yaw).multiply(new THREE.Matrix4().makeTranslation(-1.2, 0, 1.2)).scale(new THREE.Vector3(0.8, 0.8, 0.8))); }
+  slab("surf:concrete_wall_008", place(sx, o.h + 2.44, sz), 2.7, 0.12, 2.7);
+  if (r() < 0.6) parts.push((a, d) => a.add("water_tank", place(-o.w * 0.24, o.h, o.d * 0.18, r.range(0, 1)), d));
+  for (let i = 0; i < 2; i++) put("exterior_aircon_unit", { x: o.x + r.range(-0.3, 0) * o.w, y: o.h, z: o.z - r.range(0.1, 0.3) * o.d, yaw: r.pick([0, Math.PI / 2]) });
+  return twoDetails(o.x, o.z, 42, (d) => { const a = new Assembly(); for (const p of parts) p(a, d); return a.build(); });
 }
 
-/** What is left of a torn-down building: a thick wall with a jagged top and an old window line. */
-function ruin(b: Builder, o: Obstacle, r: Random) {
-  const long = o.w > o.d, len = long ? o.w : o.d, thick = long ? o.d : o.w, m: MaterialName = r() < 0.5 ? "worn_brick_wall" : "cracked_concrete_wall", tint: P3 = [0.8, 0.77, 0.73], yaw = long ? 0 : Math.PI / 2;
-  const n = Math.ceil(len / 0.55), w = len / n;
-  let h = r.range(0.1, 0.6);
-  for (let i = 0; i < n; i++) {
-    h = Math.max(0, Math.min(1.1, h + r.range(-0.4, 0.4)));
-    const t = -len / 2 + (i + 0.5) * w, x = long ? o.x + t : o.x, z = long ? o.z : o.z - t;
-    b.box(m, x, (o.h + h) / 2, z, w + 0.002, o.h + h, thick * 0.94, { yaw, tint, shade: 0.95 });
-    if (r() < 0.35) b.box("steel", x, o.h + h + 0.25, z + r.range(-0.2, 0.2), 0.02, 0.6, 0.02, { yaw: r(), roll: r.range(-0.5, 0.5), tint: [0.15, 0.085, 0.05] });
-  }
-  for (const s of [-1, 1]) {
-    b.box("concrete_wall_008", o.x + (long ? 0 : s * thick * 0.48), 1.5, o.z + (long ? s * thick * 0.48 : 0), len, 0.22, 0.1, { yaw, tint: [0.55, 0.53, 0.5] });
-    for (let i = 0; i < len / 2.4; i++) {
-      const t = -len / 2 + 1.2 + i * 2.4, x = long ? o.x + t : o.x + s * thick * 0.472, z = long ? o.z + s * thick * 0.472 : o.z + t;
-      b.box("dark", x, 2.25, z, 0.9, 1, 0.02, { yaw, tint: [0.03, 0.028, 0.026] });
-    }
-    heap(b, r, o.x + (long ? 0 : (s * thick) / 2), o.z + (long ? (s * thick) / 2 : 0), len * 0.9, long ? "x" : "z", s, m);
-  }
+/** What is left of a torn-down building. The four are modelled to fit the four obstacles, in the order of the map. */
+function ruin(o: Obstacle, index: number) {
+  const m = place(0, 0, 0, o.w > o.d ? 0 : Math.PI / 2), paint: P3 = index % 2 ? [0.5, 0.47, 0.4] : [0.95, 0.9, 0.86];
+  return twoDetails(o.x, o.z, 30, (d) => { const a = new Assembly(); a.add(`ruin_${index}`, m, d, paint); return a.build(); });
 }
 
 function cover(b: Builder, o: Obstacle, r: Random, put: (n: PropName, p: Placement) => void) {
@@ -256,67 +208,112 @@ function cover(b: Builder, o: Obstacle, r: Random, put: (n: PropName, p: Placeme
   if (r() < 0.6) put("Barrel_01", { x: o.x + (long ? len / 2 + 0.1 : 0), z: o.z + (long ? 0 : len / 2 + 0.1), yaw: r.range(0, 6), scale: 0.95 });
 }
 
-/** Burnt-out saloon car, built to the same box the server uses. */
-function wreck(b: Builder, o: Obstacle, r: Random, yaw: number, put: (n: PropName, p: Placement) => void) {
-  const c = Math.cos(yaw), s = Math.sin(yaw), at = (x: number, y: number, z: number): P3 => [o.x + x * c + z * s, y, o.z - x * s + z * c];
-  const paint = r.pick<P3>([[0.3, 0.33, 0.36], [0.42, 0.24, 0.17], [0.27, 0.32, 0.26], [0.4, 0.36, 0.28]]), W = 0.88;
-  // Cross-sections from tail to nose: [z, belt height, half width, sill height]
-  const hull: P3[][] = ([[-2.18, 0.74, 0.76, 0.36], [-2.05, 0.9, 0.84, 0.27], [-1.2, 0.95, W, 0.25], [0, 0.93, W, 0.25], [0.95, 0.92, W, 0.25], [1.7, 0.83, 0.85, 0.27], [2.12, 0.7, 0.77, 0.32], [2.22, 0.56, 0.7, 0.38]] as const)
-    .map(([z, y, w, l]) => [at(-w, l, z), at(-w * 1.02, (l + y) / 2, z), at(-w * 0.95, y, z), at(w * 0.95, y, z), at(w * 1.02, (l + y) / 2, z), at(w, l, z)]);
-  const m: MaterialName = "rusty_painted_metal";
-  hull.slice(1).forEach((q, i) => { const p = hull[i]; for (let k = 0; k < 5; k++) b.quad(m, p[k + 1], q[k + 1], q[k], p[k], k === 0 ? [0.8, 0.8, 0.4, 0.4] : k === 4 ? [0.4, 0.4, 0.8, 0.8] : 1, paint); });
-  for (const [e, flip] of [[hull[0], false], [hull.at(-1)!, true]] as const) { const [a, d, f, g, h, i] = e; for (const [w, x, y, z] of [[a, d, h, i], [d, f, g, h]]) flip ? b.quad(m, z, y, x, w, 0.7, paint) : b.quad(m, w, x, y, z, 0.7, paint); }
-  // Dark cabin, pillars and roof
-  b.quad("dark", at(-0.74, 0.955, 0.9), at(0.74, 0.955, 0.9), at(0.74, 0.955, -1.35), at(-0.74, 0.955, -1.35), 1, [0.012, 0.011, 0.01]);
-  const roof = [at(-0.6, 1.38, 0.28), at(0.6, 1.38, 0.28), at(0.6, 1.36, -0.9), at(-0.6, 1.36, -0.9)] as const;
-  b.quad(m, roof[0], roof[1], roof[2], roof[3], 1, paint);
-  b.quad("dark", roof[3], roof[2], roof[1], roof[0], 1, [0.02, 0.018, 0.016]);
-  const pillar = (x0: number, z0: number, x1: number, z1: number) => { for (const g of [-1, 1]) { const a = at(g * x0, 0.94, z0 + 0.045), d = at(g * x0, 0.94, z0 - 0.045), e = at(g * x1, 1.37, z1 - 0.045), f = at(g * x1, 1.37, z1 + 0.045); b.quad(m, a, d, e, f, 0.85, paint); b.quad(m, d, a, f, e, 0.6, paint); } };
-  pillar(0.8, 0.92, 0.61, 0.28); pillar(0.83, -0.28, 0.62, -0.3); pillar(0.8, -1.4, 0.61, -0.9);
-  // Remains of the windscreen
-  b.quad("glass", at(0.76, 0.95, 0.92), at(-0.2, 0.95, 0.92), at(0.1, 1.2, 0.55), at(0.58, 1.36, 0.3), 1, [0.1, 0.11, 0.115]);
-  for (const g of [-0.42, 0.42]) { const p = at(g, 0.98, -0.1); b.box("dark", p[0], p[1], p[2], 0.46, 0.5, 0.14, { yaw, tint: [0.045, 0.04, 0.036] }); }
-  for (const g of [-1, 1]) {
-    let p = at(g * 0.6, 0.62, 2.17); b.box("glass", p[0], p[1], p[2], 0.3, 0.13, 0.08, { yaw, tint: [0.3, 0.3, 0.28] });
-    p = at(g * 0.62, 0.72, -2.15); b.box("paint", p[0], p[1], p[2], 0.26, 0.12, 0.06, { yaw, tint: [0.2, 0.02, 0.015] });
-    p = at(g * 0.885, 0.6, 0.35); b.box("dark", p[0], p[1], p[2], 0.012, 0.6, 0.02, { yaw, tint: [0.03, 0.025, 0.02] });
-    for (const z of [-1.4, 1.38]) {
-      p = at(g * 0.86, 0.36, z); b.box("dark", p[0], p[1], p[2], 0.1, 0.62, 0.78, { yaw, tint: [0.012, 0.011, 0.01] });
-      if (r() < 0.8) { p = at(g * 0.83, 0.29, z); put("old_tyre", { x: p[0], y: p[1], z: p[2], yaw: yaw + Math.PI / 2, scale: 1.02 }); }
-      else { p = at(g * 0.8, 0.13, z); b.box("steel", p[0], p[1], p[2], 0.14, 0.26, 0.26, { yaw, tint: [0.11, 0.07, 0.05] }); }
-    }
+/** Puts the lowest landing of a fire escape 3.7 m up, clear of the doors and of players' heads. */
+const ESCAPE_Y = 6.7;
+
+/** Abandoned cars in the order they are used, so that no two alike stand next to each other. */
+const CARS: PropName[] = ["burnt_car", "vaz_2104", "necro_car", "covered_car"];
+
+/** Stands the model that belongs to an obstacle on its footprint. */
+function furnish(o: Obstacle, r: Random, put: (n: PropName, p: Placement) => void, nextCar: () => PropName) {
+  const { x, z } = o, along = o.w > o.d ? Math.PI / 2 : 0;
+  switch (o.kind) {
+    case "car": return put(nextCar(), { x, z, yaw: along + (r() < 0.5 ? Math.PI : 0) + r.range(-0.05, 0.05) });
+    case "truck": return put("ural_4320", { x, z, yaw: along });
+    case "dumpster": return put("dumpster", { x, z, yaw: OBSTACLES.some((b) => isBuilding(b) && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - 1 - b.z) < b.d / 2) ? 0 : Math.PI });
+    case "barricade": return [-0.92, 0.92].forEach((t, i) => put("road_closed", { x, z: z + t, yaw: -Math.PI / 2 + (i ? 0.06 : -0.09) }));
+    case "pole": return put("utility_pole", { x, z, yaw: onMainStreet(x, z) ? Math.PI / 2 : 0 });
+    case "painted": return [-0.97, 0.97].forEach((t) => put("painted_barrier", { x: x + t, z, yaw: r.range(-0.03, 0.03), scale: [1, 1, 1.8] }));
   }
-  for (const z of [2.18, -2.16]) { const p = at(0, 0.42, z); b.box("steel", p[0], p[1], p[2], 1.5, 0.15, 0.1, { yaw, roll: r.range(-0.03, 0.05), tint: [0.13, 0.125, 0.12] }); }
-  const g = at(0, 0.62, 2.2); b.box("dark", g[0], g[1], g[2], 0.8, 0.14, 0.05, { yaw, tint: [0.02, 0.02, 0.02] });
-  // Scorched ground
-  const q = 1.75; b.quad("dark", at(-1.2, 0.006, q + 0.8), at(1.2, 0.006, q + 0.8), at(1.2, 0.006, -q - 0.8), at(-1.2, 0.006, -q - 0.8), 1, [0.03, 0.029, 0.027]);
 }
 
-/** Boundary wall, silhouettes beyond it, and the thing that came down on the city. */
-function outskirts(b: Builder, r: Random) {
-  const e = ARENA_HALF + 0.4;
-  for (let i = -e; i < e; i += 3) for (const s of [-1, 1]) {
-    const h = r.range(2.7, 3.3), t: P3 = [0.62, 0.61, 0.58];
-    b.box("cracked_concrete_wall", i + 1.5, h / 2, s * e, 2.94, h, 0.5, { tint: t });
-    b.box("cracked_concrete_wall", s * e, h / 2, i + 1.5, 0.5, h, 2.94, { tint: t });
-    for (let k = 0; k < 2; k++) { b.box("steel", i + 1.5, h + 0.18 + k * 0.16, s * e, 3, 0.018, 0.018, { tint: [0.14, 0.13, 0.12] }); b.box("steel", s * e, h + 0.18 + k * 0.16, i + 1.5, 0.018, 0.018, 3, { tint: [0.14, 0.13, 0.12] }); }
+/** Power lines hanging between the poles, on into the haze at both ends. One line follows the main street, one crosses the city. */
+function wires(): THREE.Mesh {
+  const poles = OBSTACLES.filter((o) => o.kind === "pole"), spans: THREE.BufferGeometry[] = [];
+  for (const street of [true, false]) {
+    const line = poles.filter((p) => onMainStreet(p.x, p.z) === street), stops = [-66, ...line.map((p) => (street ? p.x : p.z)).sort((a, b) => a - b), 66], other = street ? line[0].z : line[0].x;
+    stops.slice(1).forEach((to, i) => { for (const side of [-1.5, 0.28, 1.5]) {
+      const from = stops[i], sag = (to - from) * 0.028, at = (t: number, y: number) => (street ? new THREE.Vector3(t, y, other + side) : new THREE.Vector3(other + side, y, t));
+      spans.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(at(from, 8.05), at((from + to) / 2, 8.05 - sag * 2), at(to, 8.05)), 14, 0.013, 4));
+    } });
   }
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2 + r.range(-0.03, 0.03), d = r.range(78, 118) * (1 + 0.18 * Math.abs(Math.sin(a * 2))), x = Math.cos(a) * d, z = Math.sin(a) * d, w = r.range(9, 15), l = r.range(9, 15), h = r.range(12, 38), f = r.pick(FACADES);
-    b.box(f.wall, x, h / 2, z, w, h, l, { tint: f.tint, shade: 0.8 });
-    if (r() < 0.45) b.box(f.wall, x + r.range(-2, 2), h + r.range(1, 3), z + r.range(-2, 2), w * 0.5, 6, l * 0.45, { tint: f.tint, shade: 0.75, roll: r.range(-0.12, 0.12) });
-    // Only the two walls that face the arena get windows.
-    for (const [nx, nz, span, off] of [[-Math.sign(x), 0, l, w / 2], [0, -Math.sign(z), w, l / 2]] as const) for (let v = 2.2; v < h - 2; v += 3.1) for (let u = -span / 2 + 1.3; u < span / 2 - 1; u += 2.2) {
-      if (r() < 0.08) continue;
-      const n = off + 0.03, p = (du: number, dv: number): P3 => (nx ? [x + nx * n, v + dv, z + u + du * -nx] : [x + u + du * nz, v + dv, z + nz * n]);
-      b.quad(r() < 0.35 ? "glass" : "dark", p(-0.6, 0), p(0.6, 0), p(0.6, 1.6), p(-0.6, 1.6), 1, [0.035, 0.038, 0.04]);
+  return new THREE.Mesh(mergeGeometries(spans)!, new THREE.MeshStandardMaterial({ color: "#0c0c0c", roughness: 0.9 }));
+}
+
+/** The quarantine wall, the city that goes on behind it, and the thing that came down on it. */
+function outskirts(put: (n: PropName, p: Placement) => void, out: THREE.Object3D[], r: Random) {
+  const e = ARENA_HALF + 0.5, step = 1.545, n = Math.ceil((e * 2) / step);
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) for (const across of [false, true]) {
+    const t = -e + (i + 0.5) * step, lean = r() < 0.12 ? r.range(-0.05, 0.05) : 0, p = { yaw: (across ? Math.PI / 2 : 0) + r.range(-0.012, 0.012), tilt: lean };
+    put(r() < 0.12 ? "blast_wall_painted" : "blast_wall", across ? { ...p, x: s * e, z: t } : { ...p, x: t, z: s * e });
+  }
+  // First row behind the wall: real bays on the side that faces the arena.
+  for (let side = 0; side < 4; side++) {
+    const a = new Assembly(), yaw = (side * Math.PI) / 2, turn = new THREE.Matrix4().makeRotationY(yaw);
+    for (let x = -78; x < 74;) {
+      const bays = Math.floor(r.range(3, 7)), floors = Math.floor(r.range(3, 7)), f = r.pick(FACADES), z = -(68 + r.range(0, 3)), w = bays * 3;
+      const names = f.kit === "A" ? ["window_centered_large_01", "window_centered_double_02"] : ["window_tall_large_02", "window_centered_large_02"], name = r.pick(names), torn = r() < 0.45 ? r.pick([0, bays - 1]) : -9;
+      for (let i = 0; i < bays; i++) {
+        const tall = Math.max(1, floors - Math.max(0, 2 - Math.abs(i - torn))), at = (v: number) => turn.clone().multiply(place(x + i * 3, v, z));
+        for (let v = 0; v < tall; v++) {
+          const hit = r() < 0.03;
+          a.add(`${f.kit}_${hit ? "blast_0" : name}`, at(v * 3), "far", f.paint, r() < 0.5 ? /glass/ : undefined);
+          if (!hit) a.slab("dark", turn.clone().multiply(place(x + i * 3 + 1.5, v * 3 + 1.5, z - 0.62)), 3, 3, 0.02);
+          if (v) a.add(`${f.kit}_cornice`, at(v * 3 - 0.1), "far");
+        }
+        if (tall === floors) a.add(`${f.kit}_crown`, at(floors * 3 - 0.12), "far");
+        // The house behind that front: side walls, back and roof
+        a.slab("surf:brick_wall_10", turn.clone().multiply(place(x + i * 3 + 1.5, (tall * 3) / 2, z - 5.4)), 3, tall * 3 - 0.1, 9.4, [0.7, 0.68, 0.66]);
+      }
+      if (torn < 0 && r() < 0.6) a.add("water_tank", turn.clone().multiply(place(x + w * 0.4, floors * 3, z - 3.5)), "far");
+      x += w + (r() < 0.4 ? r.range(3, 6) : 0.4);
     }
+    out.push(a.build(false));
   }
-  // The fallen spire: ribbed, leaning, still faintly alive
-  for (let i = 0; i < 90; i++) {
-    const t = i / 89, x = -96 + t * 34, y = 4 + t * 66, z = -104 + t * 6, w = 15 * (1 - t) ** 0.8 + 1.4;
-    b.box("steel", x, y, z, w * (i % 6 ? 0.94 : 1.1), 1.2, w * (i % 6 ? 0.7 : 0.85), { yaw: 0.4 + t * 1.5, roll: -0.47, tint: i % 6 ? [0.022, 0.026, 0.03] : [0.05, 0.055, 0.06], bottom: true });
+  out.push(...skyline(r));
+  const spire = new Assembly();
+  spire.add("spire", new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.08, 0.5, -0.5, "YXZ")).setPosition(-104, -6, -100), "near", [0.22, 0.25, 0.29]);
+  out.push(spire.build(false));
+}
+
+/** Taller blocks further out. Each is a cluster of 3 m columns, so that shelled corners can be missing, and wears pictures of real facades. */
+function skyline(r: Random): THREE.Object3D[] {
+  const sets = assets().skyline.map(() => ({ pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[] })), roofs = new Assembly();
+  for (let i = 0; i < 56; i++) {
+    const a = (i / 56) * Math.PI * 2 + r.range(-0.04, 0.04), d = r.range(98, 140) * (1 + 0.16 * Math.abs(Math.sin(a * 2))), cx = Math.cos(a) * d, cz = Math.sin(a) * d;
+    const nx = Math.floor(r.range(3, 6)), nz = Math.floor(r.range(3, 6)), floors = Math.floor(r.range(5, 14)), kind = r.pick([0, 0, 1]), set = sets[kind], u0 = Math.floor(r() * 5), tint = r.pick<P3>([[0.74, 0.92, 1.05], [0.86, 0.98, 1], [0.66, 0.78, 0.84], [0.8, 0.8, 0.8]]);
+    const wound = r() < 0.6 ? { x: r.pick([-1, nx]), z: r.pick([-1, nz]), size: r.range(2, 4.5) } : undefined;
+    const height = (x: number, z: number) => {
+      if (x < 0 || z < 0 || x >= nx || z >= nz) return 0;
+      const bite = wound ? Math.max(0, wound.size - Math.hypot(x - wound.x, z - wound.z)) : 0;
+      return Math.max(1, Math.round(floors - bite * 1.6));
+    };
+    const X = (x: number) => cx + (x - nx / 2) * 3, Z = (z: number) => cz + (z - nz / 2) * 3;
+    for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) {
+      const h = height(x, z);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const low = height(x + dx, z + dz);
+        if (low >= h) continue;
+        // Left and right edge of this face, seen from outside
+        const [ax, az, bx, bz] = dx > 0 ? [x + 1, z + 1, x + 1, z] : dx < 0 ? [x, z, x, z + 1] : dz > 0 ? [x, z + 1, x + 1, z + 1] : [x + 1, z, x, z];
+        const u = (u0 + (dx ? z : x)) / 5, c: [number, number, number, number, number][] = [[ax, low, az, u, low / 4], [bx, low, bz, u + 0.2, low / 4], [bx, h, bz, u + 0.2, h / 4], [ax, h, az, u, h / 4]];
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          set.pos.push(X(c[k][0]), c[k][1] * 3, Z(c[k][2]));
+          set.nor.push(dx, 0, dz);
+          set.uv.push(c[k][3], 1 - c[k][4]); // compressed pictures are stored top row first
+          set.col.push(...tint);
+        }
+        if (h === floors) roofs.slab("surf:concrete_wall_008", place(X(x + 0.5 + dx * 0.5), h * 3, Z(z + 0.5 + dz * 0.5)), dx ? 0.8 : 3.8, 0.7, dx ? 3.8 : 0.8, [0.6, 0.6, 0.6]);
+      }
+      roofs.slab("surf:concrete_wall_008", place(X(x + 0.5), h * 3 - 0.05, Z(z + 0.5)), 3, 0.1, 3, [0.6, 0.6, 0.6]);
+    }
+    if (r() < 0.4) roofs.add("water_tank", place(cx, height(nx >> 1, nz >> 1) * 3, cz, 0, 1.5), "far");
   }
+  return [roofs.build(false), ...sets.map((s, i) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, list, size] of [["position", s.pos, 3], ["normal", s.nor, 3], ["uv", s.uv, 2], ["color", s.col, 3]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+    return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: assets().skyline[i], vertexColors: true, roughness: 0.9 }));
+  })];
 }
 
 function sign(s: { text: string; at: P3; yaw: number; width: number }) {
@@ -340,25 +337,34 @@ function sign(s: { text: string; at: P3; yaw: number; width: number }) {
   return mesh;
 }
 
-/** One instanced draw per prop part, however many copies there are. */
+/** Some files hold the same thing twice, new and weathered. Only the weathered one is wanted. */
+const SPARE = /^(fire_hydrant|exterior_aircon_unit_01)$/;
+
+/** Instanced draws, one per prop part. Detailed props are split by district so that those out of view cost nothing. */
 function instances(props: Placements): THREE.Object3D[] {
   const out: THREE.Object3D[] = [], place = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (const [name, list] of props) {
-    const scene = assets().props[name].scene;
+  for (const [name, all] of props) {
+    const scene = assets().props[name].scene, parts: THREE.Mesh[] = [];
     scene.updateMatrixWorld(true);
-    scene.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
+    scene.traverse((o) => { if (o instanceof THREE.Mesh && !SPARE.test((o.material as THREE.Material).name)) parts.push(o); });
+    const triangles = parts.reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0), districts = new Map<string, Placement[]>();
+    for (const p of all) {
+      const key = triangles * all.length > 20000 ? `${Math.floor(p.x / 24)},${Math.floor(p.z / 24)}` : "";
+      (districts.get(key) ?? districts.set(key, []).get(key)!).push(p);
+    }
+    for (const list of districts.values()) for (const o of parts) {
       const mesh = new THREE.InstancedMesh(o.geometry, o.material, list.length);
       list.forEach((p, i) => {
         const s = p.scale ?? 1;
         place.compose(new THREE.Vector3(p.x, p.y ?? 0, p.z), q.setFromEuler(e.set(p.tilt ?? 0, p.yaw ?? 0, 0, "YXZ")), typeof s === "number" ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
         mesh.setMatrixAt(i, place.multiply(o.matrixWorld));
       });
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = !/exterior_aircon|manhole|trashbag|blast_wall/.test(name);
+      mesh.receiveShadow = true;
       mesh.userData.shared = true;
       mesh.computeBoundingSphere();
       out.push(mesh);
-    });
+    }
   }
   return out;
 }
