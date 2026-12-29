@@ -41,7 +41,7 @@ export function TouchControls({ game }: { game: Game }) {
       {alien && game.second && (
         <button className="pad shards" onPointerDown={() => game.secondAttack()}>{game.second.label}<b>{game.second.readyAt > now + 1_000 ? `${Math.ceil((game.second.readyAt - now) / 1000)}s` : "Ready"}</b></button>
       )}
-      {!game.fists && <button className="pad reload" onPointerDown={() => game.reload()}>{own.reloadEndsAt > 0 ? "Loading" : <><b>{core?.powerId === "KILNBACK" ? own.ammo / 2 : own.ammo}</b>Reload</>}</button>}
+      {!game.fists && <button className="pad reload" onPointerDown={() => game.reload()}>{own.reloadEndsAt > 0 ? "Loading" : <><b>{game.rounds.left}</b>Reload</>}</button>}
       <button className="pad crouch" aria-pressed={game.touch.crouch} onPointerDown={() => { game.touch.crouch = !game.touch.crouch; }}>Crouch</button>
       <button className="pad jump" onPointerDown={() => { game.touch.jump = true; }} onPointerUp={() => { game.touch.jump = false; }} onPointerCancel={() => { game.touch.jump = false; }}>Jump</button>
       <button className="pad aim" aria-pressed={game.touch.aim} onPointerDown={() => { game.touch.aim = !game.touch.aim; }}>Aim</button>

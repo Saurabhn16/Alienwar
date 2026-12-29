@@ -13,12 +13,12 @@ def join(objs):
 
 class Rig:
     """The part of a source skeleton that is kept, under tidy names. A pose is {bone: rotation from rest in the bone's own space} plus "at" for the hips."""
-    def __init__(self, old, names, scale):
-        self.old, self.back, self.scale = old, {v: k for k, v in names.items()}, scale; self.names = names
+    def __init__(self, old, names, scale, shift=(0, 0, 0)):
+        self.place = Matrix.Translation(shift) @ Matrix.Scale(scale, 4); self.old, self.back, self.scale = old, {v: k for k, v in names.items()}, scale; self.names = names
         old.data.pose_position = "REST"; bpy.context.view_layer.update(); self.rest, self.parent = {}, {}
         for b in old.data.bones:
             if b.name in names:
-                m = old.matrix_world @ b.matrix_local; self.rest[names[b.name]] = Matrix.Translation(m.translation * scale) @ m.to_quaternion().to_matrix().to_4x4()
+                m = old.matrix_world @ b.matrix_local; self.rest[names[b.name]] = Matrix.Translation(self.place @ m.translation) @ m.to_quaternion().to_matrix().to_4x4()
                 self.parent[names[b.name]] = self.kept(b.parent.name) if b.parent and self.has(b.parent.name) else None
         self.order = []
         def visit(n):
@@ -39,7 +39,7 @@ class Rig:
         return self.names[b.name] if b else self.order[0] if getattr(self, "order", None) else "Hips"
     def mesh(self, o):
         """A copy of a skinned mesh in world space, its weights folded onto the bones that are kept."""
-        m = o.data.copy(); m.transform(Matrix.Scale(self.scale, 4) @ o.matrix_world); n = bpy.data.objects.new("part", m); bpy.context.scene.collection.objects.link(n); g = {x.index: self.kept(x.name) for x in o.vertex_groups}
+        m = o.data.copy(); m.transform(self.place @ o.matrix_world); n = bpy.data.objects.new("part", m); bpy.context.scene.collection.objects.link(n); g = {x.index: self.kept(x.name) for x in o.vertex_groups}
         for x in sorted(set(g.values())): n.vertex_groups.new(name=x)
         for v in o.data.vertices:
             by = {}
@@ -56,7 +56,7 @@ class Rig:
         out, start = [], None
         for f in range(math.ceil(a.frame_range[0]), math.floor(a.frame_range[1]) + 1):
             bpy.context.scene.frame_set(f); w = {n: self.old.matrix_world @ self.old.pose.bones[o].matrix for n, o in self.back.items()}; d = {n: m.to_quaternion() @ self.R[n].inverted() for n, m in w.items()}
-            p = self.from_deltas(d); at = w["Hips"].translation * self.scale; start = start or at.copy(); p["at"] = Vector(((at.x - start.x) * drift, (at.y - start.y) * drift, at.z - self.P["Hips"].z)); out.append(p)
+            p = self.from_deltas(d); at = self.place @ w["Hips"].translation; start = start or at.copy(); p["at"] = Vector(((at.x - start.x) * drift, (at.y - start.y) * drift, at.z - self.P["Hips"].z)); out.append(p)
         return out
     def from_deltas(self, d): return {n: self.R[n].inverted() @ ((d[self.parent[n]] if self.parent[n] else Quaternion()).inverted() @ d[n]) @ self.R[n] for n in self.order}
     def deltas(self, p):
@@ -73,6 +73,18 @@ class Rig:
     def turn(self, p, n, x=0., y=0., z=0.):
         """Turns a posed bone about the world's axes."""
         r = Quaternion((0, 0, 1), z) @ Quaternion((1, 0, 0), x) @ Quaternion((0, 1, 0), y); d = self.deltas(p)[n]; p[n] = p.get(n, Quaternion()) @ (self.R[n].inverted() @ (d.inverted() @ r @ d) @ self.R[n])
+    def low(self, p):
+        """How far the lower foot is above the ground."""
+        at = self.places(p); return min(at[n].z - self.P[n].z for n in ("LLegAnkle", "RLegAnkle"))
+    def adopt(self, src, p):
+        """A pose of another rig, carried over by where its limbs point, so that the two may rest differently and be built differently."""
+        ds, d, size = src.deltas(p), {}, self.P["Hips"].z / src.P["Hips"].z; tip = {"Arm1": "Arm21", "Arm21": "ArmPalm", "Leg1": "Leg2", "Leg2": "LegAnkle"}
+        def rest_to_rest(n):
+            t = n[0] + tip[n[1:]]; return (self.P[t] - self.P[n]).normalized().rotation_difference((src.P[t] - src.P[n]).normalized())
+        for n in self.order:
+            if n not in ds: d[n] = d[self.parent[n]]; continue
+            d[n] = ds[n] @ (rest_to_rest(n) if n[1:] in tip else rest_to_rest(n[0] + "Arm21") if n[1:] == "ArmPalm" else Quaternion())
+        q = self.from_deltas(d); q["at"] = p.get("at", Vector()) * size; q["at"].z += src.low(p) * size - self.low(q); return q
     def blend(self, a, b, t):
         r = {n: a.get(n, Quaternion()).slerp(b.get(n, Quaternion()), t) for n in self.order}; r["at"] = a.get("at", Vector()).lerp(b.get("at", Vector()), t); return r
     def eased(self, r, base, first=4, last=6):
@@ -155,3 +167,15 @@ def finish(name, folder, c=None, r=None, n=None, e=None, glow=None):
 def far_copy(o, name, ratio):
     f = o.copy(); f.data = o.data.copy(); bpy.context.scene.collection.objects.link(f); f.name = f.data.name = name; m = f.modifiers.new("d", "DECIMATE"); m.ratio = ratio; bpy.context.view_layer.objects.active = f; bpy.ops.object.select_all(action="DESELECT"); f.select_set(True); bpy.ops.object.modifier_apply(modifier="d"); return f
 def export(file): bpy.ops.export_scene.gltf(filepath=file, export_format="GLB", export_animation_mode="ACTIONS", export_force_sampling=False, export_optimize_animation_size=True, export_image_format="AUTO", export_vertex_color="NONE")
+
+def voronoi(p, seed=1):
+    """Distance to the nearest edge between cells, and a random value per cell."""
+    rnd = np.random.default_rng(seed).random((32, 32, 32, 4)).astype(np.float32); c = np.floor(p).astype(int); a = np.full(p.shape[:-1], 9., np.float32); b = a.copy(); v = np.zeros_like(a)
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            for k in (-1, 0, 1):
+                o = c + np.array([i, j, k]); q = rnd[o[..., 0] % 32, o[..., 1] % 32, o[..., 2] % 32]; l = np.linalg.norm(o + q[..., :3] - p, axis=-1); near = l < a; b = np.where(near, a, np.minimum(b, l)); v = np.where(near, q[..., 3], v); a = np.where(near, l, a)
+    return b - a, v
+def bumps(height, strength):
+    """A normal map from a height map in the same UV space."""
+    gx, gy = np.gradient(height, axis=1) * strength, np.gradient(height, axis=0) * strength; n = np.stack([-gx, -gy, np.ones_like(gx)], -1); return n / np.linalg.norm(n, axis=-1, keepdims=True) * .5 + .5

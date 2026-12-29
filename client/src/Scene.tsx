@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
-  ARENA_HALF, bodySize, CROUCH_EYE_HEIGHT, EYE_HEIGHT, rayBody, rayWall, rayWorld, type Vec3,
+  ARENA_HALF, bodySize, CROUCH_EYE_HEIGHT, EYE_HEIGHT, rayBody, rayWall, rayWorld, type AlienPowerId, type Vec3,
 } from "@last16/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -19,6 +19,7 @@ import { Effects } from "./fx";
 import { RARITY_COLORS, type Game, type NearbyBox, type Pulse, type Reveal, type Telegraph } from "./game";
 import { City } from "./world/City";
 import { random } from "./world/builder";
+import { CRYSTALS, crystalMaterial } from "./world/crystal";
 import { rockMesh } from "./world/kit";
 
 const BOX_COLORS = { DORMANT: "#a9d8ff", UNSTABLE: "#ff9a3c", SIGNAL: "#ffe45c" } as const;
@@ -26,7 +27,7 @@ const PULSE_COLOR = SPECIES.FEEDBACK.glow, WALL_COLOR = SPECIES.DIAMONDHEAD.glow
 /** Deeper than the glow, because overlapping particles add up towards white. */
 const FIRE_PARTICLE = "#e2430a";
 /** Must match the speed the server flies it at. */
-const FIREBALL_SPEED = 20, SHARD_SPEED = 28, BOULDER_SPEED = 20, EMBER_SPEED = 42;
+const FIREBALL_SPEED = 20, BOULDER_SPEED = 20, EMBER_SPEED = 42;
 /** Phones get lighter graphics to stay smooth. */
 const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
@@ -197,7 +198,7 @@ function Entities({ game }: { game: Game }) {
     }
     for (const s of game.shatters.splice(0)) {
       const at = new THREE.Vector3(s.position.x, Math.max(0.05, s.position.y), s.position.z);
-      fx.emit({ at, count: 9, color: "#d8466f", size: 0.05, life: 0.55, speed: 2.6, gravity: 8, alpha: 1 });
+      fx.emit({ at, count: 9, color: "#3db8b2", size: 0.05, life: 0.55, speed: 2.6, gravity: 8, alpha: 1 });
       fx.emit({ at, count: 6, color: WALL_COLOR, size: 0.07, life: 0.25, speed: 1.6, glow: true });
       if (!s.body) fx.emit({ at, count: 2, color: "#8b8378", size: 0.12, grow: 0.7, life: 0.5, speed: 0.4, alpha: 0.25 });
     }
@@ -294,51 +295,40 @@ function CoreBox({ box, fx }: { box: NearbyBox; fx: Effects }) {
   );
 }
 
-const BASALT = new THREE.MeshStandardMaterial({ color: "#3a3738", roughness: 0.85, flatShading: true });
-const GEM = new THREE.OctahedronGeometry(1, 0);
-const COLUMN = new THREE.CylinderGeometry(0.9, 1, 1, 6);
-
-/** Basalt columns punch out of the road with a glowing geode seam between them. */
+/** A hedge of crystals that bursts out of the road. It lights up from inside as it takes damage. */
 function Barrier({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
-  const b = game.room.state.barriers.get(id);
-  const rows = useRef<THREE.Group>(null!);
-  const seam = useMemo(() => new THREE.MeshStandardMaterial({ color: "#2a0d1a", emissive: WALL_COLOR, roughness: 0.12, metalness: 0.1, flatShading: true }), []);
-  useEffect(() => () => seam.dispose(), [seam]);
-  const gems = useRef<THREE.Group>(null!);
-  const born = useRef(performance.now());
-  const health = useRef(b?.health ?? 0);
-  const columns = useMemo(() => {
-    const r = random(id.length * 7 + (id.charCodeAt(0) || 1)), n = Math.round((b?.width ?? 3) / 0.27), w = (b?.width ?? 3) / n;
-    return Array.from({ length: n }, (_, i) => ({ x: -(b?.width ?? 3) / 2 + (i + 0.5) * w, z: r.range(-0.05, 0.05), h: (b?.height ?? 2.2) * r.range(0.9, 1.1), r: w * r.range(0.56, 0.68), tilt: r.range(-0.05, 0.05), wait: Math.abs(i - n / 2) * 0.018, gem: r.range(0.45, 0.8), lean: r.range(-0.16, 0.16) }));
+  const b = game.room.state.barriers.get(id), rows = useRef<THREE.Group>(null!), born = useRef(performance.now()), health = useRef(b?.health ?? 0), flash = useRef(0);
+  const material = useMemo(() => crystalMaterial(), []);
+  useEffect(() => () => material.dispose(), [material]);
+  const crystals = useMemo(() => {
+    const r = random(id.length * 7 + (id.charCodeAt(0) || 1)), width = b?.width ?? 3, height = b?.height ?? 2.2, n = Math.round(width / 0.27), list: { x: number; z: number; h: number; r: number; turn: number; lean: [number, number]; shape: number; wait: number }[] = [];
+    // A close row that fills the wall exactly, then smaller ones leaning out of its foot on both sides
+    for (let i = 0; i < n; i++) { const x = -width / 2 + ((i + 0.5) * width) / n; list.push({ x, z: (i % 2 ? 0.09 : -0.09) + r.range(-0.03, 0.03), h: height * r.range(1.02, 1.5), r: (width / n) * r.range(0.72, 1.15), turn: r.range(0, 6), lean: [(i % 2 ? 1 : -1) * r.range(0, 0.09), r.range(-0.13, 0.13)], shape: i % 4, wait: Math.abs(i - n / 2) * 0.018 }); }
+    for (let i = 0; i < n * 2.2; i++) { const side = i % 2 ? 1 : -1, x = r.range(-0.5, 0.5) * width; list.push({ x, z: side * r.range(0.1, 0.2), h: r.range(0.4, 1.5), r: r.range(0.07, 0.17), turn: r.range(0, 6), lean: [side * r.range(0.25, 0.65), r.range(-0.35, 0.35)], shape: i % 4, wait: 0.06 + Math.abs(x) * 0.07 }); }
+    return list;
   }, [id, b]);
-  useEffect(() => () => { // breaks apart when it is shot down or runs out
+  useEffect(() => () => { // shatters when it is shot down or runs out
     if (!b) return;
-    for (const c of columns) fx.emit({ at: P.set(b.x + c.x * Math.cos(b.yaw), 0.4 + Math.random() * 1.4, b.z - c.x * Math.sin(b.yaw)), count: 4, color: Math.random() < 0.35 ? WALL_COLOR : "#3a3738", size: 0.1, life: 0.8, speed: 1.6, gravity: 7, alpha: 1 });
-  }, [b, columns, fx]);
-  useFrame(() => {
+    for (const c of crystals) fx.emit({ at: P.set(b.x + c.x * Math.cos(b.yaw), 0.3 + Math.random() * 1.6, b.z - c.x * Math.sin(b.yaw)), count: 3, color: Math.random() < 0.4 ? "#bff5f0" : "#1f8f8c", size: 0.09, life: 0.8, speed: 2, gravity: 8, alpha: 1 });
+  }, [b, crystals, fx]);
+  useFrame((_, dt) => {
     const live = game.room.state.barriers.get(id);
     if (!live) return;
     const t = (performance.now() - born.current) / 1000;
     rows.current.children.forEach((m, i) => {
-      const c = columns[i], k = 1 - (1 - clamp((t - c.wait) / 0.2, 0, 1)) ** 3;
-      m.position.y = c.h * (k - 0.5);
+      const c = crystals[i], k = 1 - (1 - clamp((t - c.wait) / 0.2, 0, 1)) ** 3;
+      m.scale.set(c.r, Math.max(0.01, c.h * k), c.r);
+      m.position.y = c.h * (k * 0.5) * Math.cos(c.lean[0]) - 0.08;
     });
-    const left = live.health / live.maxHealth;
-    // The geode burns brighter as the rock around it gives way.
-    seam.emissiveIntensity = 0.32 + (1 - left) * 0.9 + (live.health < health.current ? 2.5 : 0);
-    gems.current.scale.y = smoothstep(t, 0.12, 0.34);
+    flash.current = live.health < health.current ? 1 : flash.current * Math.exp(-dt * 9);
     health.current = live.health;
+    material.emissiveIntensity = 0.03 + (1 - live.health / live.maxHealth) * 0.3 + flash.current * 0.9;
   });
   if (!b) return null;
   return (
     <group position={[b.x, 0, b.z]} rotation-y={b.yaw}>
       <group ref={rows}>
-        {columns.map((c, i) => <mesh key={i} geometry={COLUMN} material={BASALT} position={[c.x, -c.h, c.z]} rotation={[c.tilt, i, c.tilt]} scale={[c.r, c.h, c.r]} castShadow receiveShadow />)}
-      </group>
-      <group ref={gems}>
-        {columns.slice(1).map((c, i) => [0.24, 0.62, 0.95].map((h, j) => (
-          <mesh key={`${i}-${j}`} geometry={GEM} material={seam} position={[(c.x + columns[i].x) / 2, b.height * h * c.gem + 0.2, (j - 1) * 0.05]} rotation={[c.lean, j + i, c.lean * (j - 1)]} scale={[0.1, 0.4 * c.gem + 0.16, 0.14]} />
-        )))}
+        {crystals.map((c, i) => <mesh key={i} geometry={CRYSTALS[c.shape]} material={material} position={[c.x, 0, c.z]} rotation={[c.lean[0], c.turn, c.lean[1], "XZY"]} castShadow receiveShadow />)}
       </group>
     </group>
   );
@@ -463,21 +453,30 @@ function Fireball({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
   );
 }
 
-const SHARD = new THREE.MeshStandardMaterial({ color: "#d8466f", emissive: WALL_COLOR, emissiveIntensity: 1.5, roughness: 0.12, flatShading: true });
+const SHARD = crystalMaterial(0.9);
 const ALONG = new THREE.Vector3();
-/** One spinning splinter of geode, flying point first. */
+/** From where a throw starts on the server, which is the eyes, to the hand that made it. */
+function fromHand(game: Game, power: AlienPowerId, p: { x: number; y: number; z: number }): THREE.Vector3 {
+  let near: string | undefined, best = 1.5;
+  for (const [who, a] of game.room.state.avatars.entries()) { const away = Math.hypot(a.x - p.x, a.z - p.z); if (a.powerId === power && away < best) { best = away; near = who; } }
+  const palm = near && game.bodies.get(near)?.palm(power === "KILNBACK" && game.throws.get(near)! % 2 === 1);
+  return palm ? new THREE.Vector3(palm.x - p.x, palm.y - p.y, palm.z - p.z) : new THREE.Vector3();
+}
+
+/** One spinning crystal, flying point first. Lances are the long, fast ones. */
 function CrystalShard({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
-  const mesh = useRef<THREE.Mesh>(null!);
+  const mesh = useRef<THREE.Mesh>(null!), offset = useRef<THREE.Vector3 | undefined>(undefined), speed = game.room.state.shards.get(id)?.speed ?? 28, lance = speed > 40;
   useFrame((_, dt) => {
     const s = game.room.state.shards.get(id);
     if (!s) return;
-    const run = Math.max(0, (game.serverNow() - s.firedAt) / 1000) * SHARD_SPEED;
-    const at = mesh.current.position.set(s.x + s.dx * run, Math.max(0.05, s.y + s.dy * run), s.z + s.dz * run);
+    offset.current ??= fromHand(game, "DIAMONDHEAD", s);
+    const run = Math.max(0, (game.serverNow() - s.firedAt) / 1000) * speed;
+    const at = mesh.current.position.set(s.x + s.dx * run, Math.max(0.05, s.y + s.dy * run), s.z + s.dz * run).addScaledVector(offset.current, Math.max(0, 1 - run / 10));
     mesh.current.quaternion.setFromUnitVectors(UPRIGHT, ALONG.set(s.dx, s.dy, s.dz));
-    mesh.current.rotateY(run * 2.5);
-    for (let i = 0; i < Math.min(4, dt * 110); i++) fx.emit({ at: P.set(at.x - s.dx * Math.random() * 0.45, at.y - s.dy * Math.random() * 0.45, at.z - s.dz * Math.random() * 0.45), count: 1, color: WALL_COLOR, size: 0.09, life: 0.3, speed: 0.2, glow: true, alpha: 0.7 });
+    mesh.current.rotateY(run * 1.4);
+    for (let i = 0; i < Math.min(4, dt * 110); i++) fx.emit({ at: P.set(at.x - s.dx * Math.random() * 0.6, at.y - s.dy * Math.random() * 0.6, at.z - s.dz * Math.random() * 0.6), count: 1, color: WALL_COLOR, size: lance ? 0.07 : 0.06, life: 0.3, speed: 0.25, glow: true, alpha: 0.5 });
   });
-  return <mesh ref={mesh} geometry={GEM} material={SHARD} scale={[0.09, 0.36, 0.09]} castShadow />;
+  return <mesh ref={mesh} geometry={CRYSTALS[lance ? 0 : 2]} material={SHARD} scale={lance ? [0.085, 0.95, 0.085] : [0.06, 0.5, 0.06]} castShadow />;
 }
 
 const EMBER = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2, 0.45) }), EMBER_SHAPE = new THREE.SphereGeometry(0.075, 10, 8).scale(1, 2.6, 1);
@@ -487,12 +486,7 @@ function Ember({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
   useFrame((_, dt) => {
     const e = game.room.state.embers.get(id);
     if (!e) return;
-    if (!offset.current) {
-      let near: string | undefined, best = 1.5;
-      for (const [who, a] of game.room.state.avatars.entries()) { const away = Math.hypot(a.x - e.x, a.z - e.z); if (a.powerId === "KILNBACK" && away < best) { best = away; near = who; } }
-      const palm = near && game.bodies.get(near)?.palm(game.throws.get(near)! % 2 === 1);
-      offset.current = palm ? new THREE.Vector3(palm.x - e.x, palm.y - e.y, palm.z - e.z) : new THREE.Vector3();
-    }
+    offset.current ??= fromHand(game, "KILNBACK", e);
     const run = Math.max(0, (game.serverNow() - e.firedAt) / 1000) * EMBER_SPEED, at = mesh.current.position.set(e.x + e.dx * run, e.y + e.dy * run, e.z + e.dz * run).addScaledVector(offset.current, Math.max(0, 1 - run / 9));
     mesh.current.quaternion.setFromUnitVectors(UPRIGHT, ALONG.set(e.dx, e.dy, e.dz));
     for (let i = 0; i < Math.min(4, dt * 130); i++) fx.emit({ at: P.set(at.x - e.dx * Math.random() * 0.6, at.y - e.dy * Math.random() * 0.6, at.z - e.dz * Math.random() * 0.6), count: 1, color: FIRE_PARTICLE, size: 0.17, grow: -0.3, life: 0.26, speed: 0.3, glow: true, alpha: 0.6 });

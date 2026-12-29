@@ -11,7 +11,7 @@ export const ALIENS = {
   TOLLGAR: { name: "Quadron", rarity: "COMMON", summary: "Four fists instead of a gun. Slam the ground, and tear up boulders to hurl" },
   KILNBACK: { name: "Infernix", rarity: "UNCOMMON", summary: "Throw bolts of fire instead of shooting, hurl fireballs that leave the ground burning, and erupt when they get close" },
   XLR8: { name: "Skirr", rarity: "UNCOMMON", summary: "Dash in the direction you are moving" },
-  DIAMONDHEAD: { name: "Basaltor", rarity: "RARE", summary: "Raise a geode wall that stops shots, and hurl crystal shards" },
+  DIAMONDHEAD: { name: "Crystalon", rarity: "RARE", summary: "Fire heavy crystal lances instead of bullets, raise a wall that stops shots, and hurl a fan of shards" },
 } as const satisfies Record<string, { name: string; rarity: AlienRarity; summary: string }>;
 export type AlienPowerId = keyof typeof ALIENS;
 export const ALIEN_IDS = Object.keys(ALIENS) as AlienPowerId[];
@@ -42,8 +42,9 @@ export interface ServerMessages {
   /** A boulder being torn out of the road, then breaking. `victimId` is empty if it met no body. */
   "combat:heave": { avatarId: string; position: Vec3 };
   "combat:boulder": { avatarId: string; position: Vec3; victimId: string };
-  /** A bolt of fire leaving a hand, then going out. `victimId` is empty if it met no body. */
-  "combat:ember": { avatarId: string; position: Vec3 };
+  /** Something thrown in place of a shot leaving a hand. */
+  "combat:throw": { avatarId: string; position: Vec3 };
+  /** A bolt of fire going out. `victimId` is empty if it met no body. */
   "combat:emberHit": { avatarId: string; position: Vec3; victimId: string };
   /** Burning ground hurt someone. */
   "combat:burn": { avatarId: string };

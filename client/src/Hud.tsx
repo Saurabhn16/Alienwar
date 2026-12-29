@@ -22,7 +22,7 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
   const elapsed = Math.max(0, Math.floor((now - game.room.state.roundStartedAt) / 1000));
   const reveal = game.reveals.get(game.avatarId);
   const box = game.nearbyBox();
-  const opening = me.channelEndsAt > now, bolts = core?.powerId === "KILNBACK" && !reveal;
+  const opening = me.channelEndsAt > now, { rounds } = game;
 
   const hurt = Math.max(0, 1 - (performance.now() / 1000 - (game.hurtAt.get(game.avatarId) ?? -9)) / 0.6);
 
@@ -60,9 +60,9 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
             <span>Click to strike</span>
           </div>
         ) : <div className="ammo">
-          <div><b className={own.ammo <= 5 && !me.reloading ? "low" : ""}>{bolts ? own.ammo / 2 : own.ammo}</b><span>/ {bolts ? 12 : 24}</span></div>
+          <div><b className={own.ammo <= 5 && !me.reloading ? "low" : ""}>{rounds.left}</b><span>/ {rounds.most}</span></div>
           <div className="bar"><i style={{ width: `${own.reloadEndsAt > 0 ? 100 - Math.max(0, own.reloadEndsAt - now) / 18 : (100 * own.ammo) / 24}%` }} /></div>
-          <span>{own.reloadEndsAt > 0 ? (bolts ? "Rekindling" : "Reloading") : bolts ? "Fire bolts" : "Carbine"}</span>
+          <span>{own.reloadEndsAt > 0 ? rounds.refill : rounds.name}</span>
         </div>}
       </div>
       <div className="help">WASD move · Shift sprint · Space jump · C crouch · click fire · right click aim · R reload · Q alien power · E open · Esc frees the mouse</div>

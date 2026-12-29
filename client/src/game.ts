@@ -4,7 +4,7 @@ import {
   type ServerMessages, type ServerMessageType, type Vec3,
 } from "@last16/shared";
 import type { MatchState } from "../../game-server/src/state/MatchState";
-import { playBlast, playCrumble, playEmber, playHeave, playHit, playPulse, playPunch, playReveal, playShard, playShot, playSlam, playSwing, playThrow, playWindup } from "./sound";
+import { playBlast, playCrumble, playEmber, playHeave, playHit, playLance, playPulse, playPunch, playReveal, playShard, playShot, playSlam, playSwing, playThrow, playWindup } from "./sound";
 
 export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number; powerId: AlienPowerId }
 export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE"; x: number; z: number; radius: number; bornAt: number }
@@ -133,7 +133,7 @@ export class Game {
     });
     on("combat:heave", (g, m) => {
       g.heaves.set(m.avatarId, performance.now() / 1000);
-      playHeave(g.volumeAt(m.position));
+      (g.room.state.avatars.get(m.avatarId)?.powerId === "DIAMONDHEAD" ? playThrow : playHeave)(g.volumeAt(m.position));
     });
     on("combat:boulder", (g, m) => {
       if (g.crumbles.length < 16) g.crumbles.push({ position: m.position, body: !!m.victimId });
@@ -146,11 +146,12 @@ export class Game {
         playHit();
       }
     });
-    on("combat:ember", (g, m) => {
+    on("combat:throw", (g, m) => {
+      const crystal = g.room.state.avatars.get(m.avatarId)?.powerId === "DIAMONDHEAD";
       g.firedAt.set(m.avatarId, performance.now() / 1000);
       g.throws.set(m.avatarId, (g.throws.get(m.avatarId) ?? 0) + 1);
-      if (m.avatarId === g.avatarId) g.kick = Math.min(0.04, g.kick + 0.008);
-      playEmber(g.volumeAt(m.position));
+      if (m.avatarId === g.avatarId) g.kick = Math.min(0.05, g.kick + (crystal ? 0.02 : 0.008));
+      (crystal ? playLance : playEmber)(g.volumeAt(m.position));
     });
     on("combat:emberHit", (g, m) => {
       if (g.fizzles.length < 32) g.fizzles.push({ position: m.position, body: !!m.victimId });
@@ -260,6 +261,14 @@ export class Game {
     if (!second || !this.crosshairAim) return;
     if (second.readyAt <= this.serverNow() && !this.me?.windupEndsAt) this.threwAt = performance.now();
     this.room.send(second.label === "Boulder" ? "alien:boulder:throw" : second.label === "Erupt" ? "alien:eruption" : "alien:shards:throw", { requestId: this.requestId(), aim: this.crosshairAim() });
+  }
+
+  /** What the trigger uses up, for the counter: bullets, or the thrown kind some aliens have. */
+  get rounds(): { left: number; most: number; name: string; refill: string } {
+    const power = this.reveals.has(this.avatarId) ? undefined : this.player?.core?.powerId, ammo = this.player?.own?.ammo ?? 0;
+    if (power === "KILNBACK") return { left: Math.floor(ammo / 2), most: 12, name: "Fire bolts", refill: "Rekindling" };
+    if (power === "DIAMONDHEAD") return { left: Math.floor(ammo / 3), most: 8, name: "Crystal lances", refill: "Regrowing" };
+    return { left: ammo, most: 24, name: "Carbine", refill: "Reloading" };
   }
 
   /** True for an alien that fights with its hands: the trigger swings instead of firing. */

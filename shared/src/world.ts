@@ -50,7 +50,7 @@ export const OBSTACLES: readonly Obstacle[] = [
   // Outer districts: army trucks, checkpoints, and dumpsters hard against a wall
   { x: -46, z: 40, w: 2.7, d: 7.4, h: 2.9, kind: "truck" }, { x: 40, z: -44, w: 7.4, d: 2.7, h: 2.9, kind: "truck" },
   { x: -37.3, z: -0.3, w: 2, d: 1.3, h: 1.4, kind: "dumpster" }, { x: 28.8, z: 34.3, w: 2, d: 1.3, h: 1.4, kind: "dumpster" }, { x: 40.7, z: 29.2, w: 2, d: 1.3, h: 1.4, kind: "dumpster" },
-  { x: 28, z: 20, w: 4, d: 1, h: 1, kind: "painted" }, { x: -40, z: -38, w: 4, d: 1, h: 1, kind: "painted" }, { x: -44, z: 32, w: 4, d: 1, h: 1 }, { x: 46, z: -36, w: 4, d: 1, h: 1, kind: "painted" },
+  { x: 28, z: 23, w: 4, d: 1, h: 1, kind: "painted" }, { x: -40, z: -38, w: 4, d: 1, h: 1, kind: "painted" }, { x: -44, z: 32, w: 4, d: 1, h: 1 }, { x: 46, z: -36, w: 4, d: 1, h: 1, kind: "painted" },
   { x: 34, z: -44, w: 0.5, d: 3.6, h: 1.2, kind: "barricade" }, { x: -18, z: 52, w: 0.5, d: 3.6, h: 1.2, kind: "barricade" },
   ...[-8, 11, 31, 50].map((z) => ({ x: 17, z, w: 0.35, d: 0.35, h: 8.6, kind: "pole" as const })),
   ...[-25.2, 4.5, 25.8].map((x) => ({ x, z: -22.05, w: 0.35, d: 0.35, h: 8.6, kind: "pole" as const })),

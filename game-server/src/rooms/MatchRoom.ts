@@ -92,7 +92,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       this.abilities.interrupt(actor, "DAMAGED");
     },
     onEliminated: (actor) => this.stopEverything(actor),
-    throwBolt: (actor, dir) => this.inferno.throwBolt(actor, dir),
+    throwBolt: (actor, dir) => (actor.powerId === "DIAMONDHEAD" ? this.shards.throwLance(actor, dir) : this.inferno.throwBolt(actor, dir)),
   });
 
   private readonly fire = new FireService(this.world, this.state, this.combat);

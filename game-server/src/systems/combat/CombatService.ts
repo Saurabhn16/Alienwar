@@ -2,14 +2,14 @@ import { rayBody, rayWall, rayWorld, type Vec3 } from "@last16/shared";
 import type { MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
-import { DIAMONDHEAD_PASSIVE, FEEDBACK_PASSIVE, INFERNIX_BOLT, TOLLGAR_PASSIVE } from "../alien/AlienBalanceConfig";
+import { CRYSTALON_LANCE, DIAMONDHEAD_PASSIVE, FEEDBACK_PASSIVE, INFERNIX_BOLT, TOLLGAR_PASSIVE } from "../alien/AlienBalanceConfig";
 import { BLASTER, VITALS } from "./CombatConfig";
 
 export interface CombatHooks {
   onFired(actor: Actor): void;
   onDamaged(actor: Actor): void;
   onEliminated(victim: Actor): void;
-  /** Infernix throws fire where others shoot. */
+  /** Infernix throws fire and Crystalon crystal where others shoot. */
   throwBolt?(thrower: Actor, dir: Vec3): void;
 }
 
@@ -28,15 +28,15 @@ export class CombatService {
     if (!shooter.alive || avatar.revealEndsAt > now || own.reloadEndsAt > 0 || now < shooter.nextShotAt) return;
     if (shooter.powerId === "TOLLGAR") return; // four fists, no gun
     if (own.ammo === 0) return this.reload(shooter);
-    const fire = shooter.powerId === "KILNBACK";
-    if (fire && avatar.windupEndsAt > 0) return;
+    const thrown = shooter.powerId === "KILNBACK" ? INFERNIX_BOLT : shooter.powerId === "DIAMONDHEAD" ? CRYSTALON_LANCE : undefined;
+    if (thrown && avatar.windupEndsAt > 0) return;
     // Carries over up to one tick, so the real rate matches the configured one.
-    shooter.nextShotAt = Math.max(shooter.nextShotAt, now - 34) + (fire ? INFERNIX_BOLT.intervalMs : BLASTER.shotIntervalMs);
-    own.ammo = Math.max(0, own.ammo - (fire ? INFERNIX_BOLT.heat : 1));
+    shooter.nextShotAt = Math.max(shooter.nextShotAt, now - 34) + (thrown?.intervalMs ?? BLASTER.shotIntervalMs);
+    own.ammo = Math.max(0, own.ammo - (thrown?.heat ?? 1));
     this.enterCombat(shooter, now);
     this.hooks.onFired(shooter);
 
-    if (fire) return this.hooks.throwBolt?.(shooter, this.scatter(aim, INFERNIX_BOLT.spreadDeg));
+    if (thrown) return this.hooks.throwBolt?.(shooter, this.scatter(aim, thrown.spreadDeg));
 
     const from = shooter.eye;
     const dir = this.scatter(aim, BLASTER.spreadDeg * (now < shooter.spreadUntil ? shooter.spreadScale : 1));

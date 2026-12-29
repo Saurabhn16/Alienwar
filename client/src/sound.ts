@@ -70,6 +70,12 @@ export function playShot(volume: number) {
   burst(0.26, 0.3 * volume, 2400, 180);
   tone("sine", 170, 45, 0.09, 0.32 * volume);
 }
+/** A heavy splinter breaking free. */
+export function playLance(volume: number) {
+  burst(0.07, 0.34 * volume, 6500, 2200, "highpass");
+  tone("triangle", 1900, 520, 0.13, 0.2 * volume);
+  tone("sine", 140, 50, 0.12, 0.35 * volume);
+}
 /** A bolt of fire leaving the hand. */
 export function playEmber(volume: number) {
   burst(0.22, 0.3 * volume, 700, 3200, "bandpass");

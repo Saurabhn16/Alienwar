@@ -17,3 +17,4 @@ They also expect the converted Rocketbox and Poly Haven source files in a workin
 Never run gltf-transform's `dedup()` on materials here. Textureless materials look identical to it and get merged, and the game finds them by name.
 - `quadron.py` in Blender, then `creature-pack.mjs <in> <out>`: the four-armed alien and his clips.
 - `infernix.py` in Blender, then `creature-pack.mjs`: the fire alien. It uses `creature_lib.py`, meant for the aliens still to come.
+- `crystalon.py` in Blender, then `creature-pack.mjs`: the crystal alien. Shows how to move clips from one creature to another (`Rig.adopt`).

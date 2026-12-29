@@ -221,7 +221,8 @@ class Body {
     const { game, id } = this, on = (clip: string, time: number, length: number) =>
       time >= 0 && time < length ? { clip, time, weight: Math.min(1, time / 0.06, (length - time) / 0.16) } : undefined;
     const ring = [...game.telegraphs.values()].find((t) => t.avatarId === id);
-    if (this.power === "KILNBACK") return this.burning(now, since, reveal, ring, on);
+    const moves = this.power && MOVES[this.power];
+    if (moves) return this.casting(moves, now, since, reveal, ring, on);
     if (ring && ring.castId !== this.slam?.castId) this.slam = { castId: ring.castId, at: now, windup: Math.max(0.1, (ring.endsAt - ring.startsAt) / 1000) };
     // The ring going early means that the slam was called off.
     if (!ring && this.slam && now < this.slam.at + this.slam.windup - 0.12) this.slam = undefined;
@@ -231,17 +232,22 @@ class Body {
     if (swing && now - swing.at < 0.7) return on(PUNCHES[swing.count % 4], now - swing.at, 0.7);
     return reveal && this.power ? on("roar", since, 1.6) : undefined;
   }
-  /** Infernix: the fireball and the eruption share the warning ring; the fireball's has no size. */
-  private burning(now: number, since: number, reveal: boolean, ring: Telegraph | undefined, on: (clip: string, time: number, length: number) => MotionInput["act"]): MotionInput["act"] {
+  /** Infernix and Crystalon: powers with a windup, throws in place of shots, and a second attack that may have no warning ring. */
+  private casting(m: Moves, now: number, since: number, reveal: boolean, ring: Telegraph | undefined, on: (clip: string, time: number, length: number) => MotionInput["act"]): MotionInput["act"] {
     if (ring && ring.castId !== this.slam?.castId) this.slam = { castId: ring.castId, at: now, windup: Math.max(0.1, (ring.endsAt - ring.startsAt) / 1000), flare: ring.radius > 0 };
     if (!ring && this.slam && now < this.slam.at + this.slam.windup - 0.12) this.slam = undefined;
-    if (this.slam) {
-      const { at, windup, flare } = this.slam, t = now - at, lands = flare ? 0.875 : 0.54;
-      if (t < windup + 0.75) return on(flare ? "flare" : "cast", t < windup ? (t / windup) * lands : lands + t - windup, lands + 0.75);
-    }
+    const play = ({ clip, from = 0, lands, tail }: Move, t: number, windup: number) => {
+      if (t >= windup + tail) return undefined;
+      const act = on(clip, t < windup ? from + (t / windup) * (lands - from) : lands + t - windup, lands + tail);
+      return act && { ...act, weight: Math.min(act.weight, t / 0.07) };
+    };
+    const own = this.slam && play(this.slam.flare ? m.flare ?? m.power : m.power, now - this.slam.at, this.slam.windup);
+    if (own) return own;
+    const heave = m.second && play(m.second, now - (this.game.heaves.get(this.id) ?? -Infinity), m.second.windup);
+    if (heave) return heave;
     const thrown = now - (this.game.firedAt.get(this.id) ?? -Infinity);
-    if (thrown < 0.6) return { clip: this.game.throws.get(this.id)! % 2 ? "bolt_l" : "bolt_r", time: thrown, weight: Math.min(1, (0.6 - thrown) / 0.2), aims: true };
-    return reveal && this.power ? on("roar", since, 1.55) : undefined;
+    if (thrown < m.throwFor) return { clip: m.throws[(this.game.throws.get(this.id) ?? 0) % m.throws.length], time: thrown, weight: Math.min(1, (m.throwFor - thrown) / 0.2), aims: true };
+    return reveal && this.power ? on("roar", since * m.roar, 1.55 * m.roar) : undefined;
   }
   private readonly flames = new Map<string, Flame>();
 
@@ -372,7 +378,7 @@ class Body {
     if (active) this.weapon.root.visible = false;
   }
 
-  /** Where a bolt of fire leaves the hand. */
+  /** Where something thrown leaves the hand. */
   palm(left: boolean): THREE.Vector3 {
     const at = new THREE.Vector3();
     if (this.alien instanceof Creature) this.alien.bone(left ? "LArmDigit21" : "RArmDigit21").getWorldPosition(at);
@@ -385,6 +391,23 @@ class Body {
     for (const m of new Set(this.human.meshes.map((x) => x.material as THREE.Material))) m.dispose();
   }
 }
+
+/** One attack: its clip, the part of it to use, the second at which it takes effect, and how long it runs on. */
+interface Move { clip: string; from?: number; lands: number; tail: number }
+interface Moves {
+  power: Move;
+  /** For a power with a warning ring, where there are two. */
+  flare?: Move;
+  second?: Move & { windup: number };
+  /** Clips for thrown shots, in turn, and how long the arm stays up. */
+  throws: string[]; throwFor: number;
+  /** Speed of the clip played while transforming. */
+  roar: number;
+}
+const MOVES: Partial<Record<AlienPowerId, Moves>> = {
+  KILNBACK: { power: { clip: "cast", lands: 0.54, tail: 0.75 }, flare: { clip: "flare", lands: 0.875, tail: 0.75 }, throws: ["bolt_r", "bolt_l"], throwFor: 0.6, roar: 1 },
+  DIAMONDHEAD: { power: { clip: "wall", from: 0.72, lands: 1.17, tail: 0.75 }, second: { clip: "swing", from: 0.3, lands: 0.62, tail: 0.7, windup: 0.3 }, throws: ["lance"], throwFor: 0.75, roar: 1.6 },
+};
 
 /** Where Infernix burns: the bone, and the width and height of the flame. */
 const FIRE = [["Head", 0.78, 0.8], ["LArmPalm", 0.4, 0.56], ["RArmPalm", 0.4, 0.56]] as const;

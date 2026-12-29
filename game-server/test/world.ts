@@ -36,7 +36,7 @@ export function createWorld() {
     onFired: (a) => abilities.interrupt(a, "FIRED"),
     onDamaged: (a) => abilities.interrupt(a, "DAMAGED"),
     onEliminated: (a) => { abilities.stop(a); shards.stop(a); melee.stop(a); boulders.stop(a); inferno.stop(a); },
-    throwBolt: (a, dir) => inferno.throwBolt(a, dir),
+    throwBolt: (a, dir) => (a.powerId === "DIAMONDHEAD" ? shards.throwLance(a, dir) : inferno.throwBolt(a, dir)),
   }, () => 0);
   const shards = new ShardService(world, state, combat);
   const melee = new MeleeService(world, state, combat);

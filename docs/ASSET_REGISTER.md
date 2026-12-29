@@ -52,6 +52,8 @@ Licences were read from each Sketchfab page's data on 2026-12-29. The files came
 | Cones, painted barrier, boundary wall | Barrier & Traffic Cone Pack | Sabri Ayeş | https://sketchfab.com/3d-models/23c4dfca76a24bf0b21894847867af2a | 9,608 | `traffic_cone.glb, painted_barrier.glb, blast_wall.glb, blast_wall_painted.glb` | 264; 684; 260; 260 | 256; 512; 512; 512 | 36 KB; 197 KB; 189 KB; 191 KB | No |
 | Quadron | Troll | SJunior3d | https://sketchfab.com/3d-models/bceb1cb47186457c8571a23e6aff1b8e | 10,467 | `quadron.glb` | 16,725 near, 5,017 far | 1024 | 3,115 KB | Yes: 97 bones, 13 clips (8 from the source, 5 new) |
 | Infernix | Dantalion | Zhedo | https://sketchfab.com/3d-models/6ee7ff10c2e44e1abb6b05eb2da36200 | 16,602 | `infernix.glb` | 10,812 near, 3,458 far | 1024 | 1,835 KB | Yes: 48 bones, 12 clips (8 from the source, 4 new) |
+| Crystalon, body | lava monster | Satwik.Bandi | https://sketchfab.com/3d-models/2e2a1eac6f834857af5347a0662b075d | 46,760 | `crystalon.glb` | 11,563 near, 4,689 far | 1024 | 1,724 KB | Yes: 40 bones |
+| Crystalon, motion | Low-poly orc | Riltariki | https://sketchfab.com/3d-models/62f1637181cb4f6aa38897f5b7ab5edf | 21,590 | clips only, in `crystalon.glb` | - | - | - | 11 clips (8 from the source, moved to the other skeleton; 3 new) |
 
 The M4A1's own page is https://sketchfab.com/3d-models/assault-rifle-m4a1-1b858701dd7142d9b82bbe3fd121a97b.
 The soldier's author says it was put together from clothing shared by ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin and Mayess;
@@ -60,7 +62,7 @@ those pieces' own licences were not traced. FSB patches were removed.
 ## Before phase 1
 
 Poly Haven props, surfaces and sky (CC0) and the Microsoft Rocketbox skeleton and motion capture (MIT; its soldier model is no longer used) are credited in
-`client/public/assets/CREDITS.txt`. The other four alien bodies are original work.
+`client/public/assets/CREDITS.txt`. The other three alien bodies are original work.
 
 ## Rejected
 

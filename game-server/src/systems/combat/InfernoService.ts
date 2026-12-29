@@ -28,7 +28,7 @@ export class InfernoService {
     const schema = Object.assign(new EmberSchema(), { x: at.x, y: at.y, z: at.z, dx: dir.x, dy: dir.y, dz: dir.z, firedAt: this.world.now() });
     this.embers.set(id, { schema, thrower, at, left: INFERNIX_BOLT.range });
     this.state.embers.set(id, schema);
-    sendNearby(this.world, at, "combat:ember", { avatarId: thrower.avatarId, position: at });
+    sendNearby(this.world, at, "combat:throw", { avatarId: thrower.avatarId, position: at });
   }
 
   erupt(actor: Actor, raw: unknown): void {

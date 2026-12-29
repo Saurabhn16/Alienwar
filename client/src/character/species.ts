@@ -75,8 +75,8 @@ export const SPECIES: Record<AlienPowerId, Species> = {
     cast: { left: [0.35, 0.8, -0.4], right: [-0.35, 0.8, -0.35], lean: 0.75, sink: 0.2 },
   },
   DIAMONDHEAD: {
-    body: "basaltor", glow: "#ff5f86", roughness: 0.85, metalness: 0.05, grain: 18, bump: 0.6, vein: [7, 0.04, 0], rim: 0.12, motes: 3, spread: 3,
-    lean: 0.1, sink: 0.03, sway: 0.022, swayHz: 0.2, weight: 1, cameraBack: 0.55, cameraUp: 0.08, gunScale: 1.2,
+    body: "crystalon", creature: { size: 1, walk: 1.5, run: 2.7 }, glow: "#3fdcd4", roughness: 0.85, metalness: 0.05, grain: 18, bump: 0.6, vein: [7, 0.04, 0], rim: 0.12, motes: 3, spread: 3,
+    lean: 0.1, sink: 0.03, sway: 0.022, swayHz: 0.2, weight: 0.8, cameraBack: 0.75, cameraUp: 0.22, gunScale: 1,
     entrance: { left: [0.55, 0.6, 0.45], right: [-0.55, 0.6, 0.45], lean: 0.35, sink: 0.2 },
     cast: { left: [0.4, 1.5, 0.55], right: [-0.4, 1.5, 0.55], lean: -0.1, sink: 0.02 },
   },

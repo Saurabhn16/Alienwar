@@ -3,7 +3,7 @@ THE LAST 16 - asset credits
 Skeleton and motion capture: Microsoft Rocketbox Avatar Library
 https://github.com/microsoft/Microsoft-Rocketbox
 Changed: retargeted, simplified and compressed.
-Four alien bodies are original sculpts that use the same skeleton and motion capture.
+Three alien bodies are original sculpts that use the same skeleton and motion capture.
 
 MIT License
 
@@ -49,3 +49,6 @@ Quadron: "Troll" by SJunior3d, https://sketchfab.com/3d-models/bceb1cb47186457c8
 Changed: hair, clothing and weapon removed; two arms, armour, horns, chest core, colours and new animations added.
 Infernix: "Dantalion" by Zhedo, https://sketchfab.com/3d-models/6ee7ff10c2e44e1abb6b05eb2da36200
 Changed: chest ornament replaced, forearms enlarged, colours, lava and new animations added.
+Crystalon, body: "lava monster" by Satwik.Bandi, https://sketchfab.com/3d-models/2e2a1eac6f834857af5347a0662b075d
+Crystalon, motion: "Low-poly orc" by Riltariki, https://sketchfab.com/3d-models/62f1637181cb4f6aa38897f5b7ab5edf
+Changed: simplified and repainted, crystals, eyes, core and new animations added; the orc's clips moved to this body.

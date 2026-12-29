@@ -92,7 +92,10 @@ class ProjectileSchema extends Schema {
 }
 
 export class FireballSchema extends ProjectileSchema {}
-export class ShardSchema extends ProjectileSchema {}
+export class ShardSchema extends ProjectileSchema {
+  /** Metres a second; lances fly faster than the fan. */
+  @type("number") speed = 0;
+}
 export class BoulderSchema extends ProjectileSchema {}
 export class EmberSchema extends ProjectileSchema {}
 

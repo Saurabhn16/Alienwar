@@ -100,6 +100,8 @@ export const DIAMONDHEAD_WALL = { height: 2.2, ahead: 1.5 } as const;
 export const BASALTOR_SHARDS = {
   windupMs: 300, cooldownMs: 12_000, speed: 28, range: 18, damage: 9, fanDeg: 4, count: { 1: 3, 2: 4, 3: 5 },
 } as const;
+/** Thrown in place of shooting: slow to repeat, but exact and heavy. */
+export const CRYSTALON_LANCE = { damage: 38, intervalMs: 420, speed: 55, range: 55, spreadDeg: 0.35, heat: 3 } as const;
 export const DIAMONDHEAD_PASSIVE = { calmMs: 8_000, shieldPerSecond: 3, maxPerCalm: 25 } as const;
 
 export const TOLLGAR: AlienPowerDefinition<TollgarLevel> = {

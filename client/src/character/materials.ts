@@ -108,8 +108,9 @@ export function creatureMaterial(source: THREE.MeshStandardMaterial, u: BodyUnif
   const m = source.clone();
   m.envMapIntensity = 0.55;
   // As painted it is too clean for this city; the plates more so than the skin.
-  m.color.set(/bone/.test(source.name) ? "#a89e90" : /infernix/.test(source.name) ? "#ffffff" : "#b8a09a");
+  m.color.set(/bone/.test(source.name) ? "#a89e90" : /quadron/.test(source.name) ? "#b8a09a" : "#ffffff");
   if (m.emissiveMap) m.emissiveIntensity = 1.35; // lava in the seams
+  if (/crystal$/.test(source.name)) { m.color.set("#7f9c9e"); m.envMapIntensity = 1.3; m.emissiveIntensity = 0.16; m.metalness = 0.25; m.metalnessMap = null; }
   if (/core/.test(source.name)) { m.color.set("#0c1402"); m.emissive.set("#a8ff1e"); m.emissiveIntensity = 1.35; }
   patch(m, u, undefined, true);
   return m;
