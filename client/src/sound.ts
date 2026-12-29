@@ -81,6 +81,17 @@ export function playEmber(volume: number) {
   burst(0.22, 0.3 * volume, 700, 3200, "bandpass");
   burst(0.12, 0.25 * volume, 900, 160);
 }
+/** A short, dry crack of current. */
+export function playArc(volume: number) {
+  burst(0.06, 0.42 * volume, 9500, 3000, "highpass");
+  tone("sawtooth", 1300, 170, 0.09, 0.13 * volume);
+  tone("square", 96, 74, 0.14, 0.09 * volume);
+}
+/** Shell on asphalt, once every half turn. */
+export function playRumble(volume: number) {
+  burst(0.2, 0.34 * volume, 420, 110);
+  tone("sine", 70, 40, 0.16, 0.3 * volume);
+}
 /** Asphalt tearing, then stone breaking. */
 export function playHeave(volume: number) {
   burst(0.5, 0.35 * volume, 300, 1100, "bandpass");

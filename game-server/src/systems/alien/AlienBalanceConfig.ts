@@ -9,6 +9,8 @@ export interface DiamondheadLevel extends LevelBase { width: number; health: num
 export interface TollgarLevel extends LevelBase { radius: number; push: number; breaksWalls: boolean }
 export interface KilnbackLevel extends LevelBase { range: number; damage: number; fireRadius: number; fireMs: number }
 
+export interface CannonboltLevel extends LevelBase { durationMs: number; speed: number; damage: number }
+
 export interface AlienPowerDefinition<L extends LevelBase = LevelBase> {
   id: AlienPowerId;
   /** The telegraph opponents see and hear. Must be above zero. */
@@ -60,6 +62,12 @@ export const FEEDBACK: AlienPowerDefinition<FeedbackLevel> = {
   },
 };
 export const FEEDBACK_PASSIVE = { windowMs: 3_000, reloadScale: 0.9 } as const;
+/** In place of the gun: lightning that lands at once, but not far away. `pad` forgives a near miss; `leap` is how far it jumps on to one more enemy, for `leapScale` of the damage. */
+export const ARCMANTLE_ARC = { damage: 24, intervalMs: 260, range: 26, heat: 2, pad: 0.35, leap: 5, leapScale: 0.5 } as const;
+/** Second attack: a drone that hangs in the air and strikes whoever is nearest, until it is shot down or burns out. */
+export const ARCMANTLE_DRONE = { windupMs: 400, cooldownMs: 20_000, ahead: 1.6, aside: 1.9, hover: 2.1, health: 45, lifeMs: 8_000, range: 11, damage: 7, intervalMs: 700 } as const;
+/** What can be hit on it. */
+export const DRONE_SIZE = { height: 0.8, radius: 0.4 } as const;
 
 export const GHOSTFREAK: AlienPowerDefinition<GhostfreakLevel> = {
   id: "GHOSTFREAK",
@@ -151,6 +159,24 @@ export const INFERNIX_BOLT = { damage: 26, intervalMs: 240, speed: 42, range: 45
 export const INFERNIX_ERUPTION = { windupMs: 880, cooldownMs: 16_000, radius: 4, damage: 30, fireRadius: 3, fireMs: 2_500 } as const;
 /** Share of burning-ground damage that still hurts this alien. */
 export const KILNBACK_PASSIVE = { burnScale: 0.7 } as const;
+
+export const CANNONBOLT: AlienPowerDefinition<CannonboltLevel> = {
+  id: "CANNONBOLT",
+  windupMs: 500,
+  counterplayHint: "Step aside late: the ball turns slowly. Wait until he uncurls before you shoot.",
+  levels: {
+    1: { cooldownMs: 26_000, durationMs: 3_500, speed: 10.5, damage: 35 },
+    2: { cooldownMs: 24_000, durationMs: 4_000, speed: 11, damage: 40 },
+    3: { cooldownMs: 22_000, durationMs: 4_500, speed: 12, damage: 45 },
+  },
+};
+/** Rolling: how sharply he can turn, how near a body must be to be run over, and how much damage still gets through the shell. */
+export const TESTUDON_ROLL = { windupMoveScale: 0.3, turnDegPerSecond: 130, reach: 1.25, push: 4, pushMs: 300, again: 900, damageScale: 0.35, barrierDamage: 90 } as const;
+/** In place of the gun: the horned skull, driven out of the shell. Slower and shorter than Quadron's fists, but it shoves. */
+export const TESTUDON_RAM = { windupMs: 260, cooldownMs: 900, range: 2.4, arcDeg: 80, damage: 40, push: 2, pushMs: 220 } as const;
+/** Second attack: eight metres through the air, and down on whoever is there. Jumping as he lands avoids it. */
+export const TESTUDON_LEAP = { windupMs: 350, cooldownMs: 13_000, rise: 7.5, speed: 7.5, radius: 3.5, damage: 30, push: 2.5, pushMs: 260 } as const;
+export const TESTUDON_PASSIVE = { damageScale: 0.85, pushScale: 0.5, speedScale: 0.93 } as const;
 
 export function validateDefinition(def: AlienPowerDefinition): void {
   if (!(def.windupMs > 0)) throw new Error(`${def.id}: windupMs must be above zero`);

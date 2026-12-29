@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { RARITY_COLORS, type Game, type Telegraph } from "../game";
 import type { Effects } from "../fx";
-import { playDrift, playLand, playStep } from "../sound";
+import { playDrift, playLand, playRumble, playStep } from "../sound";
 import { rockMesh } from "../world/kit";
 import { Creature } from "./creature";
 import { Flame } from "./flames";
@@ -18,7 +18,9 @@ const { damp, clamp, smoothstep } = THREE.MathUtils;
 const CHANGE = 0.95, ENTRANCE = 0.75;
 const LOD_DISTANCE = 16;
 const ELECTRIC = "#ffb04d";
-const TILT = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
+const TILT = new THREE.Quaternion(), TURN = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
+/** The middle of Testudon's shell as he stands, facing +z, and how far it reaches: the ball turns about the one on the other. */
+const SHELL = new THREE.Vector3(0, 1.12, -0.24), SHELL_RADIUS = 0.88;
 
 /** Everything one player's body needs. Plain three.js, driven once per frame. */
 class Body {
@@ -142,8 +144,11 @@ class Body {
     const onWall = a.wallX !== 0 || a.wallZ !== 0;
     if (onWall) this.wallFace.set(a.wallX, 0, a.wallZ);
     this.cling = damp(this.cling, onWall ? 1 : 0, onWall ? 16 : 9, dt);
+    this.curl = this.power === "CANNONBOLT" && creature ? damp(this.curl, a.rolling && a.alive ? 1 : 0, a.rolling ? 16 : 8, dt) : 0;
+    if (this.curl < 0.004) this.curl = 0;
     const motion: MotionInput = {
-      vx: left, vz: forward, height: this.cling > 0.4 ? 0 : root.position.y, crouch: a.crouching, pitch: mine ? game.pitch * 0.85 : a.pitch,
+      curl: this.curl,
+      vx: left, vz: forward, height: this.cling > 0.4 || a.rolling ? 0 : root.position.y, crouch: a.crouching, pitch: mine ? game.pitch * 0.85 : a.pitch,
       aiming: mine && game.aiming, sinceShot: now - (game.firedAt.get(this.id) ?? -Infinity), sinceHurt: now - (game.hurtAt.get(this.id) ?? -Infinity),
       reload: this.reloadStart < 0 ? -1 : (now - this.reloadStart) / 1.8, dead: this.diedAt < 0 ? -1 : now - this.diedAt,
       pose: this.poseShape, poseWeight: this.pose, dashing, detailed: distance < 45,
@@ -175,6 +180,7 @@ class Body {
     this.weapon.detail(near);
     this.death(motion.dead);
     if (creature) this.lean(creature);
+    if (creature && this.power === "CANNONBOLT") this.tumble(creature, a.rolling, dt, mine);
     this.arm(shown, dt, a.alive, species?.gunScale ?? 1);
     if (creature && this.power === "TOLLGAR") this.lift(creature, now, a.alive);
     if (creature && this.flames.size) this.burn(creature, now, dt, a.alive ? morph * (this.power === "GHOSTFREAK" && a.opacity < 100 ? 0 : a.opacity / 100) : Math.max(0, 1 - motion.dead / 1.2), !!casting);
@@ -265,6 +271,32 @@ class Body {
     TILT.setFromAxisAngle(axis, k * 1.12);
     body.root.quaternion.setFromAxisAngle(B, Math.PI).premultiply(TILT);
     body.root.position.copy(n).multiplyScalar(-0.40 * k).setY(0.55 * k);
+  }
+
+  private curl = 0;
+  /** How the ball lies in the world, and how far it has rolled since the last thump. */
+  private readonly ball = new THREE.Quaternion();
+  private rolled = 0;
+
+  /** Turns the curled-up body the way it rolls. As he uncurls he swings back upright from wherever the ball had got to. */
+  private tumble(body: Creature, rolling: boolean, dt: number, mine: boolean) {
+    const k = this.curl, facing = TILT.setFromAxisAngle(B.set(0, 1, 0), this.root.rotation.y + Math.PI);
+    if (k === 0) { this.ball.copy(facing); body.root.rotation.set(0, Math.PI, 0); return; }
+    const far = Math.hypot(this.velocity.x, this.velocity.z) * dt;
+    if (far > 1e-5) this.ball.premultiply(TURN.setFromAxisAngle(D.set(this.velocity.z, 0, -this.velocity.x).normalize(), (far / SHELL_RADIUS) * k));
+    const upright = body.root.quaternion.setFromAxisAngle(B.set(0, 1, 0), Math.PI);
+    // From the world into the space of a body that is already turned to its yaw
+    const rolled = TURN.copy(facing).invert().premultiply(upright).multiply(this.ball);
+    // A = where the shell's middle should be, less where turning alone would put it
+    A.copy(SHELL).applyQuaternion(upright).setY(THREE.MathUtils.lerp(SHELL.y, SHELL_RADIUS, k));
+    A.x *= 1 - k;
+    A.z *= 1 - k;
+    body.root.quaternion.slerp(rolled, k * k * (3 - 2 * k));
+    body.root.position.copy(A).sub(B.copy(SHELL).multiplyScalar(body.root.scale.x).applyQuaternion(body.root.quaternion));
+    if (!rolling || this.root.position.y > 0.06) return;
+    const { x, z } = this.root.position;
+    if ((this.rolled += far) > SHELL_RADIUS * Math.PI) { this.rolled = 0; playRumble(this.loudness(mine) * 1.4); }
+    if (Math.random() < far * 5) this.fx.emit({ at: A.set(x + (Math.random() - 0.5) * 0.8, 0.08, z + (Math.random() - 0.5) * 0.8), count: 2, color: "#857c70", size: 0.26, grow: 1.1, life: 0.8, speed: 0.9, alpha: 0.3 });
   }
 
   /** The clip a creature should be playing. The slam and the boulder are stretched so that they land when the server says so. */
@@ -478,6 +510,8 @@ const MOVES: Partial<Record<AlienPowerId, Moves>> = {
   DIAMONDHEAD: { power: { clip: "wall", from: 0.72, lands: 1.17, tail: 0.75 }, second: { clip: "swing", from: 0.3, lands: 0.62, tail: 0.7, windup: 0.3 }, throws: ["lance"], throwFor: 0.75, roar: 1.6 },
   XLR8: { power: { clip: "dash", lands: 0.09, tail: 0.32 }, second: { clip: "cut", lands: 0.19, tail: 0.5, windup: 0.18 }, throws: [], throwFor: 0, claws: ["claw_r", "claw_l"], roar: 1 },
   GHOSTFREAK: { power: { clip: "hide", lands: 0.4, tail: 0.55 }, second: { clip: "phase", lands: 0.36, tail: 0.92, windup: 0.35 }, throws: [], throwFor: 0, claws: ["grasp_r", "grasp_l"], clawFor: 0.7, roar: 1 },
+  FEEDBACK: { power: { clip: "pulse", lands: 0.82, tail: 0.6 }, second: { clip: "deploy", lands: 0.42, tail: 0.5, windup: 0.4 }, throws: ["arc_r", "arc_l"], throwFor: 0.5, roar: 1 },
+  CANNONBOLT: { power: { clip: "curl", lands: 0.5, tail: 0.3 }, second: { clip: "leap", lands: 0.35, tail: 0.3, windup: 0.35 }, throws: [], throwFor: 0, claws: ["ram_l", "ram_r"], clawFor: 0.85, roar: 1 },
 };
 
 /** The marsh light in Hollowmere's open skull. */

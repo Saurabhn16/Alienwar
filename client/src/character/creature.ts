@@ -41,6 +41,8 @@ export class Creature {
   private readonly gaitShape: Shape;
   private readonly actShape: Shape;
   private readonly mix: Shape;
+  /** Testudon's neck and limbs, which draw back into the shell, with where they belong. */
+  private readonly drawn: { bone: THREE.Object3D; at: THREE.Vector3 }[];
   private cycle = 0;
   private speed = 0;
   private legTurn = 0;
@@ -67,6 +69,7 @@ export class Creature {
     });
     this.spine = ["Spine1", "Spine2", "Spine3"].flatMap((n) => (this.byName.has(n) ? [this.bone(n)] : []));
     this.tail = this.bones.filter((b) => b.name.startsWith("Tail"));
+    this.drawn = name !== "testudon" ? [] : ["Neck1", "LArm1", "RArm1", "LLeg1", "RLeg1"].map((n) => ({ bone: this.bone(n), at: this.bone(n).position.clone() }));
     const shape = (): Shape => {
       const turns = new Float32Array(this.bones.length * 4);
       this.bones.forEach((b, i) => b.quaternion.toArray(turns, i * 4));
@@ -151,7 +154,8 @@ export class Creature {
     const run = smoothstep(this.speed, 1.8, 3.8) * (1 - this.crouch), move = smoothstep(this.speed, 0.15, 1.1);
     // Longer strides at speed, so that he pounds along instead of pattering.
     const stride = lerp(this.form.walk, this.form.run * lerp(1, 1.3, smoothstep(this.speed, 4.5, 6.5)), run), before = this.cycle;
-    if (this.air < 0.5) this.cycle += ((this.speed * dt) / stride) * (this.backwards ? -1 : 1);
+    const curl = m.curl ?? 0;
+    if (this.air < 0.5 && curl < 0.5) this.cycle += ((this.speed * dt) / stride) * (this.backwards ? -1 : 1);
     if (Math.floor(before * 2) !== Math.floor(this.cycle * 2) && this.speed > 0.5) this.steps++;
 
     const at = (gait: string) => (((this.cycle + offsets.get(this.name + gait)!) % 1) + 1) % 1, idle = this.clips.get("idle")!;
@@ -170,6 +174,11 @@ export class Creature {
       this.sample(m.act.clip, m.act.time / clip.length, other);
       this.blend(now, other, m.act.weight, m.act.weight * (1 - move) * (1 - this.air));
     }
+    if (curl > 0) { this.sample("curl", 1, other); this.blend(now, other, curl); }
+    for (const { bone, at } of this.drawn) {
+      bone.position.copy(at).multiplyScalar(1 - 0.42 * curl);
+      bone.scale.setScalar(1 - 0.5 * curl);
+    }
     if (!alive) { this.sample("death", m.dead / 1.6, other); this.blend(now, other, smoothstep(m.dead, 0, 0.12)); }
     this.apply(now);
 
@@ -183,8 +192,8 @@ export class Creature {
       for (const b of this.spine) turnWorld(b, about(UP, -this.legTurn / this.spine.length));
     }
     // Crouching, landing and jumping bend the legs under recorded feet.
-    const drop = 0.42 * this.crouch - this.dip;
-    if (!this.tail.length && alive && (drop > 0.005 || this.air > 0.02)) {
+    const drop = (0.42 * this.crouch - this.dip) * (1 - curl);
+    if (!this.tail.length && alive && curl < 0.5 && (drop > 0.005 || this.air > 0.02)) {
       const feet = (["L", "R"] as const).map((s) => ({ s, at: this.bone(`${s}LegAnkle`).getWorldPosition(v()), turn: this.bone(`${s}LegAnkle`).getWorldQuaternion(q()) }));
       hips.position.y -= drop / this.form.size;
       hips.updateWorldMatrix(true, true);
@@ -201,7 +210,7 @@ export class Creature {
       turnWorld(this.spine[this.spine.length >> 1], fold);
       turnWorld(this.bone("Neck1"), fold.invert());
     }
-    if (alive) {
+    if (alive && curl < 0.5) {
       // Thrown bolts go where he looks, so the whole trunk leans with the aim.
       const aim = m.act?.aims ? m.pitch * 0.75 * m.act.weight : 0;
       if (Math.abs(aim) > 0.01) for (const b of this.spine.slice(1)) turnWorld(b, about(RIGHT, aim / (this.spine.length - 1)));

@@ -236,6 +236,15 @@ function Entities({ game }: { game: Game }) {
       fx.tracer(from ? new THREE.Vector3(from.x, from.y, from.z) : new THREE.Vector3(s.from.x, s.from.y, s.from.z), s.to);
       fx.impact(s.to, s.from, s.hit);
     }
+    for (const s of game.arcs.splice(0)) {
+      const [first, ...rest] = s.points.map((p) => new THREE.Vector3(p.x, p.y, p.z)), left = game.throws.get(s.avatarId)! % 2 === 1;
+      // From the hand itself, which goes on moving while the lightning lasts
+      const hand = () => { const p = game.bodies.get(s.avatarId)?.palm(left); return p ? P.set(p.x, p.y, p.z) : first; };
+      rest.forEach((to, i) => {
+        fx.arc(i ? () => rest[i - 1] : s.drone ? () => first : hand, to, s.drone ? 0.6 : i ? 0.75 : 1);
+        fx.emit({ at: to, count: s.drone ? 5 : 10, color: PULSE_COLOR, size: 0.028, life: 0.3, speed: 3, gravity: 7, glow: true });
+      });
+    }
     for (const b of game.blasts.splice(0)) {
       const at = new THREE.Vector3(b.position.x, Math.max(0.15, b.position.y), b.position.z);
       fx.emit({ at, count: 1, color: "#ffe2b8", size: 1.6, grow: 6, life: 0.14, glow: true, alpha: 0.7 });
@@ -272,7 +281,7 @@ function Entities({ game }: { game: Game }) {
     fx.update(Math.min(dt, 0.1), camera);
     refresh([
       ...(state.avatars?.keys() ?? []), "|", ...game.boxes().map((b) => b.id), "|", ...(state.barriers?.keys() ?? []), "|",
-      ...(state.fireballs?.keys() ?? []), "|", ...(state.shards?.keys() ?? []), "|", ...(state.boulders?.keys() ?? []), "|", ...(state.embers?.keys() ?? []), "|", ...(state.fires?.keys() ?? []), "|",
+      ...(state.fireballs?.keys() ?? []), "|", ...(state.shards?.keys() ?? []), "|", ...(state.boulders?.keys() ?? []), "|", ...(state.embers?.keys() ?? []), "|", ...(state.fires?.keys() ?? []), "|", ...(state.drones?.keys() ?? []), "|",
       ...game.telegraphs.keys(), "|", ...game.pulses.keys(), "|", ...game.reveals.keys(),
     ].join());
   });
@@ -288,6 +297,7 @@ function Entities({ game }: { game: Game }) {
       {[...(state.embers?.keys() ?? [])].map((id) => <Ember key={id} id={id} game={game} fx={fx} />)}
       {[...(state.boulders?.keys() ?? [])].map((id) => <Boulder key={id} id={id} game={game} fx={fx} />)}
       {[...(state.fires?.keys() ?? [])].map((id) => <BurningGround key={id} id={id} game={game} fx={fx} />)}
+      {[...(state.drones?.keys() ?? [])].map((id) => <Drone key={id} id={id} game={game} fx={fx} />)}
       {[...game.telegraphs.values()].filter((t) => t.radius > 0).map((t) => <TelegraphRing key={t.castId} t={t} game={game} />)}
       {[...game.pulses.values()].map((p) => <PulseWave key={p.castId} p={p} fx={fx} />)}
       {[...game.reveals.values()].map((r) => <RevealGlow key={r.avatarId} r={r} game={game} />)}
@@ -457,11 +467,11 @@ function TelegraphRing({ t, game }: { t: Telegraph; game: Game }) {
 
 const WAVE = {
   vertexShader: "varying vec3 vN;varying vec3 vV;varying vec3 vP;void main(){vP=position;vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}",
-  fragmentShader: "uniform float uK;uniform vec3 uColor;varying vec3 vN;varying vec3 vV;varying vec3 vP;void main(){float rim=pow(1.-abs(dot(vN,vV)),3.);float arc=pow(abs(sin(atan(vP.z,vP.x)*9.+vP.y*14.+uK*30.)),24.);gl_FragColor=vec4(uColor*2.4,(rim*.7+arc*.45)*(1.-uK));}",
+  fragmentShader: "uniform float uK,uStrength;uniform vec3 uColor;varying vec3 vN;varying vec3 vV;varying vec3 vP;void main(){float rim=pow(1.-abs(dot(vN,vV)),3.);float arc=pow(abs(sin(atan(vP.z,vP.x)*9.+vP.y*14.+uK*30.)),24.);gl_FragColor=vec4(uColor*2.4,(rim*.7+arc*.45)*(1.-uK)*uStrength);}",
 };
 function PulseWave({ p, fx }: { p: Pulse; fx: Effects }) {
-  const mesh = useRef<THREE.Mesh>(null!), slam = p.kind === "SHOCKWAVE";
-  const uniforms = useMemo(() => ({ uK: { value: 0 }, uColor: { value: new THREE.Color(slam ? SLAM_COLOR : PULSE_COLOR) } }), [slam]);
+  const mesh = useRef<THREE.Mesh>(null!), slam = p.kind !== "PULSE", color = p.kind === "PULSE" ? PULSE_COLOR : p.kind === "CRASH" ? "#6b5a45" : SLAM_COLOR;
+  const uniforms = useMemo(() => ({ uK: { value: 0 }, uColor: { value: new THREE.Color(color) }, uStrength: { value: p.kind === "PULSE" ? 0.5 : 1 } }), [color, p.kind]);
   useFrame((_, dt) => {
     const k = Math.min(1, (performance.now() - p.bornAt) / 550), size = Math.max(0.01, p.radius * (1 - (1 - k) ** 3));
     // A slam hugs the ground and throws up the road; a pulse is a dome.
@@ -473,7 +483,7 @@ function PulseWave({ p, fx }: { p: Pulse; fx: Effects }) {
     }
     if (k < 0.7) for (let i = 0; i < dt * 500; i++) {
       const a = Math.random() * Math.PI * 2;
-      fx.emit({ at: P.set(p.x + Math.cos(a) * size, 0.1 + Math.random() * 0.7, p.z + Math.sin(a) * size), count: 1, color: slam ? SLAM_COLOR : PULSE_COLOR, size: 0.07, life: 0.25, speed: 2, glow: true });
+      fx.emit({ at: P.set(p.x + Math.cos(a) * size, 0.1 + Math.random() * 0.7, p.z + Math.sin(a) * size), count: 1, color, size: p.kind === "CRASH" ? 0.03 : 0.07, life: 0.25, speed: 2, glow: true });
     }
   });
   return (
@@ -572,6 +582,52 @@ function Ember({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
   return <mesh ref={mesh} geometry={EMBER_SHAPE} material={EMBER} />;
 }
 
+/** Arcmantle's drone. It rises out of his hand, hangs in the air and faces whatever it struck last. */
+function Drone({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
+  const body = useMemo(() => {
+    const g = assets().props.drone.scene.clone();
+    g.traverse((o) => { 
+      if (!(o instanceof THREE.Mesh)) return;
+      o.castShadow = o.receiveShadow = true;
+      // Bare metal turns white in this low sun; the drone should look as worn as the city.
+      const m = o.material as THREE.MeshStandardMaterial;
+      m.color.set("#b5afa4");
+      m.metalness = 0.45;
+      m.roughness = 1;
+      m.envMapIntensity = 0.9;
+    });
+    return g;
+  }, []);
+  const born = useRef(performance.now() / 1000), start = useRef<THREE.Vector3 | undefined>(undefined), hurt = useRef({ health: Infinity, at: -9 });
+  useEffect(() => () => { // breaks, or burns out
+    const at = body.position.clone();
+    fx.emit({ at, count: 22, color: "#ffb765", size: 0.035, life: 0.6, speed: 3.6, gravity: 9, glow: true });
+    fx.emit({ at, count: 12, color: "#4a4540", size: 0.07, life: 0.9, speed: 2.6, gravity: 9, alpha: 1 });
+    fx.emit({ at, count: 7, color: "#3b3d45", size: 0.3, grow: 0.9, life: 1, speed: 0.7, alpha: 0.35 });
+  }, [body, fx]);
+  useFrame((_, dt) => {
+    const d = game.room.state.drones.get(id);
+    if (!d) return;
+    const now = performance.now() / 1000, t = now - born.current, rise = 1 - (1 - clamp(t / 0.45, 0, 1)) ** 3, aim = game.droneAims.get(d.owner), owner = game.room.state.avatars.get(d.owner);
+    if (!start.current) {
+      const p = game.bodies.get(d.owner)?.palm(false);
+      start.current = p ? new THREE.Vector3(p.x, p.y, p.z) : new THREE.Vector3(d.x, 1, d.z);
+      body.rotation.y = Math.PI + (owner?.yaw ?? 0);
+    }
+    if (d.health < hurt.current.health) hurt.current = { health: d.health, at: hurt.current.health === Infinity ? -9 : now };
+    const shake = Math.max(0, 0.3 - (now - hurt.current.at)) * 0.25;
+    body.position.lerpVectors(start.current, P.set(d.x, d.y + Math.sin(t * 2.4) * 0.06, d.z), rise).add(ALONG.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shake));
+    body.scale.setScalar(0.35 + 0.65 * rise);
+    if (aim && Math.hypot(aim.x - d.x, aim.z - d.z) < 14) {
+      const gap = Math.atan2(aim.x - d.x, aim.z - d.z) - body.rotation.y;
+      body.rotation.y += Math.atan2(Math.sin(gap), Math.cos(gap)) * Math.min(1, dt * 7);
+    }
+    body.rotation.z = Math.sin(t * 1.7) * 0.05;
+    if (d.health < d.maxHealth * 0.5 && Math.random() < dt * 14) fx.emit({ at: body.position, count: 1, color: "#2c2826", size: 0.16, grow: 0.5, life: 0.9, push: UPWARD, speed: 0.2, alpha: 0.4 });
+  });
+  return <primitive object={body} />;
+}
+
 /** A thrown piece of road, shedding grit. */
 function Boulder({ id, game, fx }: { id: string; game: Game; fx: Effects }) {
   const rock = useMemo(() => rockMesh(), []);
@@ -626,9 +682,10 @@ function crosshairTarget(game: Game, camera: THREE.Camera, skip: number): Vec3 {
   let reach = rayWorld(start, dir, 80);
   for (const [id, a] of game.room.state.avatars.entries()) {
     if (id === game.avatarId || !a.alive) continue;
-    const { height, radius } = bodySize(a.powerId, a.crouching);
+    const { height, radius } = bodySize(a.powerId, a.crouching, a.rolling);
     reach = Math.min(reach, rayBody(start, dir, a, height, radius) ?? reach);
   }
+  for (const d of game.room.state.drones.values()) if (d.owner !== game.avatarId) reach = Math.min(reach, rayBody(start, dir, { x: d.x, y: d.y - 0.4, z: d.z }, 0.8, 0.4) ?? reach);
   for (const b of game.room.state.barriers.values()) reach = Math.min(reach, rayWall(start, dir, b) ?? reach);
   return start.addScaledVector(dir, reach);
 }
@@ -740,7 +797,11 @@ function Controls({ game }: { game: Game }) {
 
     const lens = camera as THREE.PerspectiveCamera;
     if (game.throughEyes) {
-      const ahead = power ? 0.12 : 0, body = game.bodies.get(game.avatarId);
+      const body = game.bodies.get(game.avatarId), struck = performance.now() / 1000 - (game.swings.get(game.avatarId)?.at ?? -9);
+      // Testudon strikes with the head the player looks out of, so the view draws back and drives forward with it.
+      const lunge = power !== "CANNONBOLT" || struck > 0.7 ? 0 : struck < 0.17 ? -0.12 * Math.sin((struck / 0.17) * 1.57) : struck < 0.27 ? -0.12 + ((struck - 0.17) / 0.1) * 0.57 : 0.45 * (1 - smoothstep(struck, 0.36, 0.7));
+      const ahead = power ? 0.12 + Math.min(lunge, Math.max(0, game.eyes.room - 0.45)) : 0;
+      camera.rotation.x -= lunge * 0.22;
       // Running along a wall the head tips away from it.
       v.roll = damp(v.roll, -0.2 * (me.wallX * Math.cos(game.yaw) - me.wallZ * Math.sin(game.yaw)), 8, dt);
       camera.rotation.z = v.roll;

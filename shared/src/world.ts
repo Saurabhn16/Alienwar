@@ -156,8 +156,9 @@ export function rayWorld(from: Vec3, dir: Vec3, max: number): number {
   return best;
 }
 
-/** What can be hit on a body. Quadron is taller and broader than everyone else. */
-export function bodySize(powerId: string, crouching: boolean): { height: number; radius: number } {
+/** What can be hit on a body. Quadron and Testudon are taller and broader than everyone else. */
+export function bodySize(powerId: string, crouching: boolean, rolling = false): { height: number; radius: number } {
+  if (powerId === "CANNONBOLT") return { height: rolling ? 1.76 : crouching ? CROUCH_BODY_HEIGHT + 0.2 : BODY_HEIGHT + 0.1, radius: PLAYER_RADIUS + (rolling ? 0.45 : 0.25) };
   const big = powerId === "TOLLGAR";
   return { height: (crouching ? CROUCH_BODY_HEIGHT : BODY_HEIGHT) * (big ? 1.13 : 1), radius: PLAYER_RADIUS + (big ? 0.22 : 0.05) };
 }

@@ -3,7 +3,7 @@ import {
 } from "@last16/shared";
 import { AlienCoreSchema, type AvatarSchema, type PlayerSchema } from "../../state/MatchState";
 import { BLASTER, VITALS } from "../combat/CombatConfig";
-import { GLOBAL, VELOCYTE_PASSIVE } from "./AlienBalanceConfig";
+import { GLOBAL, TESTUDON_PASSIVE, VELOCYTE_PASSIVE } from "./AlienBalanceConfig";
 
 /** Server-side view of one participant: joins the roster entry and the avatar, which clients cannot link. */
 export class Actor {
@@ -15,6 +15,10 @@ export class Actor {
   push?: { dx: number; dz: number; speed: number; remainingMs: number };
   /** On the way through a wall, which does not stop him. */
   phase?: { dx: number; dz: number; speed: number; remainingMs: number };
+  /** Rolling in the shell. `hits` holds when each body or barrier can next be hit; `bounced` is set for one tick after meeting a wall. */
+  roll?: { dx: number; dz: number; speed: number; damage: number; bounced: boolean; hits: Map<unknown, number> };
+  /** In the air on a leap, which ends by crashing down. */
+  leap?: { dx: number; dz: number; landed: boolean };
   windupMoveScale = 1;
   /** Upward speed while jumping. */
   rise = 0;
@@ -40,7 +44,7 @@ export class Actor {
   get eye(): Vec3 {
     return { x: this.avatar.x, y: this.avatar.y + (this.avatar.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT), z: this.avatar.z };
   }
-  get size() { return bodySize(this.powerId ?? "", this.avatar.crouching); }
+  get size() { return bodySize(this.powerId ?? "", this.avatar.crouching, this.avatar.rolling); }
   get height() { return this.size.height; }
 
   setAlive(alive: boolean) { this.player.alive = this.avatar.alive = alive; }
@@ -60,7 +64,7 @@ export class Actor {
     this.avatar.powerId = powerId;
     this.avatar.level = core.level;
     this.recharges = [];
-    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = this.own.phaseReadyAt = 0;
+    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = this.own.phaseReadyAt = this.own.droneReadyAt = this.own.leapReadyAt = 0;
     return core;
   }
 
@@ -79,5 +83,5 @@ export class Actor {
   slowPct(now: number) {
     return Math.min(GLOBAL.maxSlowPct, this.slows.reduce((max, s) => (now < s.until ? Math.max(max, s.pct) : max), 0));
   }
-  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale * (this.powerId === "XLR8" ? VELOCYTE_PASSIVE.speedScale : 1); }
+  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale * (this.powerId === "XLR8" ? VELOCYTE_PASSIVE.speedScale : this.powerId === "CANNONBOLT" ? TESTUDON_PASSIVE.speedScale : 1); }
 }

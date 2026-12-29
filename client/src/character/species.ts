@@ -45,8 +45,8 @@ export interface Species {
 /** Original creatures. One per power the server implements. */
 export const SPECIES: Record<AlienPowerId, Species> = {
   FEEDBACK: {
-    body: "arcmantle", glow: "#ff9a2e", roughness: 0.7, metalness: 0.05, grain: 34, bump: 0.35, vein: [8, 0.045, 0], rim: 0.12, motes: 0, spread: 0,
-    lean: 0.16, sink: 0.05, sway: 0.03, swayHz: 0.28, weight: 0.8, cameraBack: 0.25, cameraUp: -0.05, gunScale: 1.08,
+    body: "arcmantle", creature: { size: 1, walk: 1.3, run: 2.6 }, glow: "#ff9a2e", roughness: 0.7, metalness: 0.05, grain: 34, bump: 0.35, vein: [8, 0.045, 0], rim: 0.12, motes: 0, spread: 0,
+    lean: 0.16, sink: 0.05, sway: 0.03, swayHz: 0.28, weight: 0.6, cameraBack: 0.45, cameraUp: 0.12, gunScale: 1,
     entrance: { left: [0.75, 1.5, 0.15], right: [-0.75, 1.5, 0.15], lean: -0.25, sink: 0.08 },
     cast: { left: [0.62, 0.75, 0.3], right: [-0.62, 0.75, 0.3], lean: 0.45, sink: 0.18 },
   },
@@ -79,5 +79,11 @@ export const SPECIES: Record<AlienPowerId, Species> = {
     lean: 0.1, sink: 0.03, sway: 0.022, swayHz: 0.2, weight: 0.8, cameraBack: 0.75, cameraUp: 0.22, gunScale: 1,
     entrance: { left: [0.55, 0.6, 0.45], right: [-0.55, 0.6, 0.45], lean: 0.35, sink: 0.2 },
     cast: { left: [0.4, 1.5, 0.55], right: [-0.4, 1.5, 0.55], lean: -0.1, sink: 0.02 },
+  },
+  CANNONBOLT: {
+    body: "testudon", creature: { size: 1, walk: 1.2, run: 1.75 }, glow: "#c98a4a", roughness: 0.8, metalness: 0.05, grain: 30, bump: 0.5, vein: [8, 0.04, 0], rim: 0.05, motes: 3, spread: 3,
+    lean: 0.2, sink: 0.05, sway: 0.02, swayHz: 0.2, weight: 1, cameraBack: 1.05, cameraUp: 0.28, gunScale: 1,
+    entrance: { left: [0.7, 1.2, 0.3], right: [-0.7, 1.2, 0.3], lean: -0.2, sink: 0.1 },
+    cast: { left: [0.3, 1, 0.4], right: [-0.3, 1, 0.4], lean: 0.4, sink: 0.2 },
   },
 };

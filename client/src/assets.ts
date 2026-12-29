@@ -4,11 +4,11 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-const BODIES = ["soldier", "arcmantle", "hollowmere", "velocyte", "crystalon", "quadron", "infernix"] as const;
+const BODIES = ["soldier", "arcmantle", "hollowmere", "velocyte", "crystalon", "quadron", "infernix", "testudon"] as const;
 const PROPS = [
   "covered_car", "concrete_road_barrier_02", "street_lamp_01", "fire_hydrant", "metal_trash_can", "trashbag", "exterior_aircon_unit",
   "old_tyre", "utility_box_01", "rollershutter_door", "modular_fire_escape", "old_military_crate", "Barrel_01", "namaqualand_rocks_01",
-  "burnt_car", "vaz_2104", "necro_car", "ural_4320", "dumpster", "utility_pole", "stop_sign", "road_closed", "traffic_cone", "painted_barrier", "blast_wall", "blast_wall_painted", "manhole",
+  "burnt_car", "vaz_2104", "necro_car", "ural_4320", "dumpster", "utility_pole", "stop_sign", "road_closed", "traffic_cone", "painted_barrier", "blast_wall", "blast_wall_painted", "manhole", "drone",
   "grass_a", "grass_b", "grass_c", "shrub", "branch", "cardboard", "wheel_rim",
 ] as const;
 const SURFACES = [

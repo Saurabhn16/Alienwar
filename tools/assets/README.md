@@ -20,3 +20,7 @@ Never run gltf-transform's `dedup()` on materials here. Textureless materials lo
 - `crystalon.py` in Blender, then `creature-pack.mjs`: the crystal alien. Shows how to move clips from one creature to another (`Rig.adopt`).
 - `velocyte.py` in Blender, then `creature-pack.mjs`: the speed alien. Shows how to animate legs with three segments from the feet up.
 - `hollowmere.py` in Blender, then `creature-pack.mjs`: the ghost alien. Shows how to animate a body without legs and cut torn edges into cloth.
+- `arcmantle.py` in Blender, then `creature-pack.mjs`: the technology alien. Its clips are written with `motion.py`, which poses any rig from where hands and feet should be.
+- `testudon.py` in Blender, then `creature-pack.mjs`: the rolling alien. The game itself pulls the limbs into the shell and turns the ball.
+- `drone.py` in Blender, then `drone-pack.mjs`: Arcmantle's drone.
+- `ground-pack.mjs`: the broken road and the sky pictures.

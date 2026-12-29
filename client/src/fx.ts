@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OBSTACLES, type Vec3 } from "@last16/shared";
 
-const PARTICLES = 900, TRACERS = 40, SHELLS = 48, DECALS = 96;
+const PARTICLES = 900, TRACERS = 40, SHELLS = 48, DECALS = 96, SPARKS = 260;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0), OUT = new THREE.Vector3(0, 0, 1);
@@ -15,6 +15,10 @@ export interface Puff {
   glow?: boolean; alpha?: number;
 }
 
+/** Lightning between two places. The first may move, as a hand does. */
+interface Arc { from: () => THREE.Vector3; to: THREE.Vector3; life: number; thick: number }
+const ARC_LIFE = 0.22;
+
 /** One draw call per kind of effect. Slots are reused oldest first, so nothing is allocated during play. */
 export class Effects {
   readonly group = new THREE.Group();
@@ -25,11 +29,17 @@ export class Effects {
   private readonly decals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: holeTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), DECALS);
   private readonly shots = Array.from({ length: TRACERS }, () => ({ from: new THREE.Vector3(), dir: new THREE.Vector3(), length: 0, run: 0 }));
   private readonly cases = Array.from({ length: SHELLS }, () => ({ at: new THREE.Vector3(), v: new THREE.Vector3(), spin: new THREE.Vector3(), turn: new THREE.Euler(), life: 0 }));
+  /** Every straight piece of every bolt of lightning. */
+  private readonly sparks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.7, 1.9), transparent: true, opacity: 0.95, depthWrite: false }), SPARKS);
+  /** The same pieces, wider and fainter: the light around them, which also keeps them visible against a bright sky. */
+  private readonly halo = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.62, 0.1), transparent: true, opacity: 0.3, depthWrite: false }), SPARKS);
+  private arcs: Arc[] = [];
+  private lit = 0;
   private next = { shot: 0, shell: 0, decal: 0 };
   private readonly flash = new THREE.PointLight("#ffb469", 0, 9, 2);
 
   constructor() {
-    for (const mesh of [this.tracers, this.shells, this.decals]) {
+    for (const mesh of [this.tracers, this.shells, this.decals, this.halo, this.sparks]) {
       for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, HIDDEN);
       mesh.frustumCulled = false;
       this.group.add(mesh);
@@ -54,6 +64,43 @@ export class Effects {
     s.length = s.dir.length();
     s.dir.normalize();
     s.run = 0;
+  }
+
+  arc(from: () => THREE.Vector3, to: Vec3, thick = 1) {
+    if (this.arcs.length > 9) this.arcs.shift();
+    this.arcs.push({ from, to: new THREE.Vector3(to.x, to.y, to.z), life: ARC_LIFE, thick });
+    this.flash.position.copy(from());
+    this.flash.intensity = 7 * thick;
+  }
+
+  /** Redraws all lightning with new kinks, which is what makes it flicker. */
+  private strike(dt: number, camera: THREE.Camera) {
+    if (!this.arcs.length && !this.lit) return;
+    let n = 0;
+    const piece = (a: THREE.Vector3, b: THREE.Vector3, thick: number) => {
+      const long = a.distanceTo(b);
+      if (n >= SPARKS || long < 1e-4) return;
+      const at = a.clone().lerp(b, 0.5), t = thick * (0.007 + at.distanceTo(camera.position) * 0.0013);
+      this.sparks.setMatrixAt(n++, M.compose(at, Q.setFromUnitVectors(UP, b.clone().sub(a).normalize()), S.set(t, long * 1.03, t)));
+      this.halo.setMatrixAt(n - 1, M.scale(A.set(4, 1, 4)));
+    };
+    const off = (k: number) => (Math.random() - 0.5) * k;
+    for (const arc of this.arcs) {
+      const from = arc.from().clone(), long = from.distanceTo(arc.to), steps = Math.min(34, Math.max(4, Math.ceil(long / 0.42))), fade = arc.thick * Math.max(0.15, arc.life / ARC_LIFE);
+      let last = from;
+      for (let i = 1; i <= steps; i++) {
+        const k = i / steps, wide = i === steps ? 0 : 0.5 * Math.min(1, long / 6) * Math.sin(k * Math.PI) ** 0.5;
+        const p = from.clone().lerp(arc.to, k).add(A.set(off(wide), off(wide), off(wide)));
+        piece(last, p, fade);
+        if (i < steps && Math.random() < 0.16) piece(p, p.clone().add(A.set(off(0.9), off(0.9), off(0.9))), fade * 0.45);
+        last = p;
+      }
+      arc.life -= dt; // afterwards, so that even on a slow computer it is drawn at least once
+    }
+    this.arcs = this.arcs.filter((a) => a.life > 0);
+    for (let i = n; i < this.lit; i++) for (const m of [this.sparks, this.halo]) m.setMatrixAt(i, HIDDEN);
+    this.lit = n;
+    this.sparks.instanceMatrix.needsUpdate = this.halo.instanceMatrix.needsUpdate = true;
   }
 
   shell(at: THREE.Vector3, right: THREE.Vector3) {
@@ -85,6 +132,7 @@ export class Effects {
   update(dt: number, camera: THREE.Camera) {
     this.soft.update(dt);
     this.bright.update(dt);
+    this.strike(dt, camera);
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 260);
     this.shots.forEach((s, i) => {
       const start = s.run;
@@ -114,7 +162,7 @@ export class Effects {
   }
 
   dispose() {
-    for (const m of [this.tracers, this.shells, this.decals]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); }
+    for (const m of [this.tracers, this.shells, this.decals, this.halo, this.sparks]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); }
     this.soft.dispose();
     this.bright.dispose();
   }

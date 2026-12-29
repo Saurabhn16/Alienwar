@@ -3,7 +3,6 @@ THE LAST 16 - asset credits
 Skeleton and motion capture: Microsoft Rocketbox Avatar Library
 https://github.com/microsoft/Microsoft-Rocketbox
 Changed: retargeted, simplified and compressed.
-One alien body is an original sculpt that uses the same skeleton and motion capture.
 
 MIT License
 
@@ -57,3 +56,9 @@ Velocyte: "Lizardman" by DJMaesen, https://sketchfab.com/3d-models/a710eb3eaeab4
 Changed: smoothed and repainted; crest, fins, eyes, core and all animations added.
 Hollowmere: "Lich" by Spinnee, https://sketchfab.com/3d-models/lich-4ad4ece50273473ba1d843797b8f4fa6
 Changed: eyeball removed, smoothed, reshaped and repainted; eyes, torn cloth and all animations added.
+Arcmantle: "robot alien animado" by vicente betoret ferrero, https://sketchfab.com/3d-models/52b67f86665344fea7389a201986856a
+Changed: simplified, reshaped and repainted; coils, lights and all animations added.
+Arcmantle's drone: "JA-DRONE" by Lanzaman, https://sketchfab.com/3d-models/cd5648806fab45c5ac22a7b6a238f5f6
+Changed: simplified, lights recoloured.
+Testudon: "Turtle Kaiju" by MightyPinecone, https://sketchfab.com/3d-models/f8fbbd4a2f05416288e4f7836ec61a11
+Changed: simplified and repainted; horns and all animations added.

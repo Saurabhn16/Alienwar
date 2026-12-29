@@ -26,6 +26,10 @@ export class PrivateSchema extends Schema {
   @view() @type("number") eruptionReadyAt = 0;
   /** When Hollowmere can pass through a wall again. */
   @view() @type("number") phaseReadyAt = 0;
+  /** When Arcmantle can send up another drone. */
+  @view() @type("number") droneReadyAt = 0;
+  /** When Testudon can leap again. */
+  @view() @type("number") leapReadyAt = 0;
   /** The guaranteed core. Empty id means there is none. */
   @view() @type("string") personalBoxId = "";
   @view() @type("number") personalBoxX = 0;
@@ -59,6 +63,8 @@ export class AvatarSchema extends Schema {
   @type("uint8") opacity = 100;
   /** Inside a wall, or on the way into or out of it. */
   @type("boolean") phasing = false;
+  /** Curled up in the shell: rolling, or in the air on a leap. */
+  @type("boolean") rolling = false;
   /** Footstep loudness in percent. */
   @type("uint8") noise = 100;
   @type("string") powerId = "";
@@ -106,6 +112,17 @@ export class ShardSchema extends ProjectileSchema {
 export class BoulderSchema extends ProjectileSchema {}
 export class EmberSchema extends ProjectileSchema {}
 
+/** Arcmantle's drone. It hangs where it was put and can be shot down. */
+export class DroneSchema extends Schema {
+  @type("string") owner = "";
+  @type("number") x = 0;
+  @type("number") y = 0;
+  @type("number") z = 0;
+  @type("number") health = 0;
+  @type("number") maxHealth = 0;
+  @type("number") endsAt = 0;
+}
+
 /** Burning ground. */
 export class FireSchema extends Schema {
   @type("number") x = 0;
@@ -125,4 +142,5 @@ export class MatchState extends Schema {
   @type({ map: BoulderSchema }) boulders = new MapSchema<BoulderSchema>();
   @type({ map: EmberSchema }) embers = new MapSchema<EmberSchema>();
   @type({ map: FireSchema }) fires = new MapSchema<FireSchema>();
+  @type({ map: DroneSchema }) drones = new MapSchema<DroneSchema>();
 }

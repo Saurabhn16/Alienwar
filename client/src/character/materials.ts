@@ -148,6 +148,7 @@ export function creatureMaterial(source: THREE.MeshStandardMaterial, u: BodyUnif
   if (/crystal$/.test(source.name)) { m.color.set("#7f9c9e"); m.envMapIntensity = 1.3; m.emissiveIntensity = 0.16; m.metalness = 0.25; m.metalnessMap = null; }
   if (/core/.test(source.name)) { m.color.set("#0c1402"); m.emissive.set("#a8ff1e"); m.emissiveIntensity = 1.35; }
   if (/light$/.test(source.name)) { m.color.set("#05070c"); m.emissive.set("#9cc0ff"); m.emissiveIntensity = 1.5; }
+  if (/arcmantle_(light|coil)/.test(source.name)) { m.emissive.set("#ff9a2e"); m.emissiveIntensity = /coil/.test(source.name) ? 0.5 : 1.2; }
   if (/hollowmere/.test(source.name)) { m.side = THREE.DoubleSide; m.forceSinglePass = true; }
   patch(m, u, undefined, true);
   return m;

@@ -1,16 +1,19 @@
 import { GRAVITY, JUMP_SPEED, moveBy, stepMovement, wallBeside, type MoveInput } from "@last16/shared";
 import type { Actor } from "./alien/Actor";
-import { GHOSTFREAK_NOISE, HOLLOWMERE_FLOAT, VELOCYTE_WALL as WALL } from "./alien/AlienBalanceConfig";
+import { GHOSTFREAK_NOISE, HOLLOWMERE_FLOAT, TESTUDON_LEAP, TESTUDON_ROLL, VELOCYTE_WALL as WALL } from "./alien/AlienBalanceConfig";
 
 /** Jumps start only from the ground, and never while crouched or transforming. */
 function jump(actor: Actor, input: MoveInput, now: number, dtSec: number) {
   const { avatar } = actor;
-  if (avatar.y === 0 && input.jump && !input.crouch && avatar.revealEndsAt <= now) actor.rise = JUMP_SPEED;
+  if (avatar.y === 0 && input.jump && !input.crouch && !actor.leap && avatar.revealEndsAt <= now) actor.rise = JUMP_SPEED;
   if (avatar.y === 0 && actor.rise === 0) return;
   avatar.y += actor.rise * dtSec - (GRAVITY * dtSec * dtSec) / 2;
   actor.rise -= GRAVITY * dtSec;
   if (actor.powerId === "GHOSTFREAK" && input.jump) actor.rise = Math.max(actor.rise, -HOLLOWMERE_FLOAT.fallSpeed);
-  if (avatar.y <= 0) avatar.y = actor.rise = 0;
+  if (avatar.y <= 0) {
+    avatar.y = actor.rise = 0;
+    if (actor.leap) actor.leap.landed = true;
+  }
 }
 
 /**
@@ -40,6 +43,24 @@ function wallRun(actor: Actor, pos: { x: number; y: number; z: number }, input: 
   return true;
 }
 
+/** Testudon's ball: it always goes forward, turns only so fast, and comes back off whatever it meets. */
+function rollOn(roll: NonNullable<Actor["roll"]>, pos: { x: number; y: number; z: number }, input: MoveInput, speedScale: number, dtSec: number) {
+  if (Math.hypot(input.mx, input.mz) > 0.1) {
+    const now = Math.atan2(roll.dx, roll.dz), gap = Math.atan2(input.mx, input.mz) - now, most = (TESTUDON_ROLL.turnDegPerSecond * dtSec * Math.PI) / 180;
+    const turned = now + Math.max(-most, Math.min(most, Math.atan2(Math.sin(gap), Math.cos(gap))));
+    roll.dx = Math.sin(turned);
+    roll.dz = Math.cos(turned);
+  }
+  const step = roll.speed * speedScale * dtSec, wx = roll.dx * step, wz = roll.dz * step, { x, z } = pos;
+  moveBy(pos, wx, wz);
+  // A wall takes away the part of the movement that goes into it.
+  const stopped = (went: number, wanted: number) => Math.abs(wanted) > step * 0.15 && went / wanted < 0.5;
+  const inX = stopped(pos.x - x, wx), inZ = stopped(pos.z - z, wz);
+  if (inX) roll.dx = -roll.dx;
+  if (inZ) roll.dz = -roll.dz;
+  roll.bounced = inX || inZ;
+}
+
 /** Applies one tick of movement. Returns true if the player actually sprinted. */
 export function moveActor(actor: Actor, input: MoveInput, now: number, dtMs: number): boolean {
   const { avatar } = actor, pos = actor.position;
@@ -58,6 +79,10 @@ export function moveActor(actor: Actor, input: MoveInput, now: number, dtMs: num
       actor.phase = undefined;
       avatar.phasing = false;
     }
+  } else if (actor.leap) {
+    moveBy(pos, (actor.leap.dx * TESTUDON_LEAP.speed * dtMs) / 1000, (actor.leap.dz * TESTUDON_LEAP.speed * dtMs) / 1000);
+  } else if (actor.roll) {
+    rollOn(actor.roll, pos, input, actor.speedScale(now), dtMs / 1000);
   } else if (actor.dash) {
     const step = Math.min(dtMs, actor.dash.remainingMs), length = (actor.dash.speed * step) / 1000;
     moveBy(pos, actor.dash.dx * length, actor.dash.dz * length);

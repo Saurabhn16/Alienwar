@@ -38,7 +38,7 @@ export interface CastContext {
   counterplay: AlienCounterplayService;
 }
 
-export type Interruption = "FIRED" | "DAMAGED" | "SPRINTED";
+export type Interruption = "FIRED" | "DAMAGED" | "SPRINTED" | "CROUCHED";
 
 export interface AbilityHandler {
   /** Size of the danger zone to draw on the ground; 0 for abilities that threaten nobody. */

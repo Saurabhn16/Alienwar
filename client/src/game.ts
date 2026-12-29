@@ -5,10 +5,10 @@ import {
   type ServerMessages, type ServerMessageType, type Vec3,
 } from "@last16/shared";
 import type { MatchState } from "../../game-server/src/state/MatchState";
-import { playBlast, playCrumble, playEmber, playHeave, playHit, playLance, playPulse, playPunch, playReveal, playShard, playShot, playSlam, playSwing, playThrow, playWindup } from "./sound";
+import { playArc, playBlast, playCrumble, playEmber, playHeave, playHit, playLance, playPulse, playPunch, playReveal, playShard, playShot, playSlam, playSwing, playThrow, playWindup } from "./sound";
 
 export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number; powerId: AlienPowerId }
-export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE"; x: number; z: number; radius: number; bornAt: number }
+export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE" | "CRASH"; x: number; z: number; radius: number; bornAt: number }
 
 export interface Shot { avatarId: string; from: Vec3; to: Vec3; hit: boolean }
 export interface Blast { position: Vec3; radius: number }
@@ -52,6 +52,9 @@ export class Game {
   readonly bodies = new Map<string, { eyeHeight: number; fire(): { x: number; y: number; z: number }; palm(left: boolean): { x: number; y: number; z: number } }>();
   /** How many bolts of fire each avatar has thrown: odd ones leave the left hand. */
   readonly throws = new Map<string, number>();
+  /** Lightning since the last frame, and where each owner's drone struck last. */
+  readonly arcs: { avatarId: string; drone: boolean; points: Vec3[] }[] = [];
+  readonly droneAims = new Map<string, Vec3>();
   /** Bolts that went out since the last frame. */
   readonly fizzles: { position: Vec3; body: boolean }[] = [];
   /** Camera kick from recoil, in radians. Settles by itself. */
@@ -70,8 +73,8 @@ export class Game {
   }
   /** Set by the camera every frame, for the weapon to be held in front of. */
   readonly eyes = { position: new Vector3(), quaternion: new Quaternion(), room: 9 };
-  /** True while the picture really is drawn from the eyes; dying and transforming are always shown from outside. */
-  get throughEyes() { return this.firstPerson && !!this.me?.alive && !this.reveals.has(this.avatarId); }
+  /** True while the picture really is drawn from the eyes; dying, transforming and rolling are always shown from outside. */
+  get throughEyes() { return this.firstPerson && !!this.me?.alive && !this.me.rolling && !this.reveals.has(this.avatarId); }
 
   /** What the player is holding right now, from keyboard, mouse or touch. */
   readonly keys = new Set<string>();
@@ -166,6 +169,22 @@ export class Game {
       if (m.avatarId === g.avatarId) g.kick = Math.min(0.05, g.kick + (crystal ? 0.02 : 0.008));
       (crystal ? playLance : playEmber)(g.volumeAt(m.position));
     });
+    on("combat:arc", (g, m) => {
+      const now = performance.now() / 1000, mine = m.avatarId === g.avatarId;
+      if (g.arcs.length < 32) g.arcs.push(m);
+      if (m.drone) g.droneAims.set(m.avatarId, m.points[1]);
+      else {
+        g.firedAt.set(m.avatarId, now);
+        g.throws.set(m.avatarId, (g.throws.get(m.avatarId) ?? 0) + 1);
+        if (mine) g.kick = Math.min(0.05, g.kick + 0.008);
+      }
+      playArc(g.volumeAt(m.points[0]) * (m.drone ? 0.55 : 1));
+      for (const id of m.affected) g.hurtAt.set(id, now);
+      if (mine && m.affected.length) {
+        g.hitAt = performance.now();
+        playHit();
+      }
+    });
     on("combat:emberHit", (g, m) => {
       if (g.fizzles.length < 32) g.fizzles.push({ position: m.position, body: !!m.victimId });
       if (!m.victimId) return;
@@ -182,7 +201,7 @@ export class Game {
     on("alien:ability:effect", (g, m) => {
       g.pulses.set(m.castId, { castId: m.castId, kind: m.kind, x: m.position.x, z: m.position.z, radius: m.radius, bornAt: performance.now() });
       setTimeout(() => g.pulses.delete(m.castId), PULSE_MS);
-      const slam = m.kind === "SHOCKWAVE";
+      const slam = m.kind !== "PULSE";
       (slam ? playSlam : playPulse)(g.volumeAt(m.position));
       if (m.affected.includes(g.avatarId)) g.say(slam ? "Knocked back!" : "Jammed! Minimap offline");
     });
@@ -263,6 +282,8 @@ export class Game {
     if (power === "DIAMONDHEAD") return { label: "Shards", doing: "Throwing", readyAt: own.shardsReadyAt };
     if (power === "XLR8") return { label: "Blade", doing: "Slashing", readyAt: own.shardsReadyAt };
     if (power === "GHOSTFREAK") return { label: "Phase", doing: "Phasing", readyAt: own.phaseReadyAt };
+    if (power === "FEEDBACK") return { label: "Drone", doing: "Launching", readyAt: own.droneReadyAt };
+    if (power === "CANNONBOLT") return { label: "Leap", doing: "Leaping", readyAt: own.leapReadyAt };
     if (power === "KILNBACK") return { label: "Erupt", doing: "Erupting", readyAt: own.eruptionReadyAt };
     if (power === "TOLLGAR") return { label: "Boulder", doing: "Lifting", readyAt: own.boulderReadyAt };
     return undefined;
@@ -275,9 +296,10 @@ export class Game {
     const { second } = this;
     if (!second || !this.crosshairAim) return;
     if (second.readyAt <= this.serverNow() && !this.me?.windupEndsAt) this.threwAt = performance.now();
-    // Close to a wall the crosshair rests on a point well off to one side, so passing through goes by the way he faces.
-    const aim = second.label === "Phase" ? { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } : this.crosshairAim();
-    this.room.send(second.label === "Boulder" ? "alien:boulder:throw" : second.label === "Erupt" ? "alien:eruption" : second.label === "Phase" ? "alien:phase" : "alien:shards:throw", { requestId: this.requestId(), aim });
+    const messages: Record<string, string> = { Boulder: "alien:boulder:throw", Erupt: "alien:eruption", Phase: "alien:phase", Drone: "alien:drone", Leap: "alien:leap" };
+    // Close to a wall the crosshair rests on a point well off to one side, so what goes along the ground goes by the way he faces.
+    const aim = second.label === "Phase" || second.label === "Drone" || second.label === "Leap" ? { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } : this.crosshairAim();
+    this.room.send(messages[second.label] ?? "alien:shards:throw", { requestId: this.requestId(), aim });
   }
 
   /** What the trigger uses up, for the counter: bullets, or the thrown kind some aliens have. */
@@ -285,6 +307,7 @@ export class Game {
     const power = this.reveals.has(this.avatarId) ? undefined : this.player?.core?.powerId, ammo = this.player?.own?.ammo ?? 0;
     if (power === "KILNBACK") return { left: Math.floor(ammo / 2), most: 12, name: "Fire bolts", refill: "Rekindling" };
     if (power === "DIAMONDHEAD") return { left: Math.floor(ammo / 3), most: 8, name: "Crystal lances", refill: "Regrowing" };
+    if (power === "FEEDBACK") return { left: Math.floor(ammo / 2), most: 12, name: "Lightning", refill: "Recharging" };
     return { left: ammo, most: 24, name: "Carbine", refill: "Reloading" };
   }
 
@@ -293,13 +316,14 @@ export class Game {
     const power = this.reveals.has(this.avatarId) ? undefined : this.player?.core?.powerId;
     if (power === "TOLLGAR") return { name: "fists", count: 4, verb: "Punch", intervalMs: 800 };
     if (power === "GHOSTFREAK") return { name: "hands", count: 2, verb: "Grasp", intervalMs: 750 };
+    if (power === "CANNONBOLT") return { name: "skull", count: 1, verb: "Ram", intervalMs: 900 };
     if (power === "XLR8") return { name: "claws", count: 2, verb: "Claw", intervalMs: 340 };
     return undefined;
   }
 
   strike() {
     const own = this.player?.own, now = this.serverNow();
-    if (!own || !this.me?.alive || own.meleeReadyAt > now || this.me.windupEndsAt > 0 || performance.now() - this.struckAt < 90) return;
+    if (!own || !this.me?.alive || own.meleeReadyAt > now || this.me.windupEndsAt > 0 || this.me.rolling || performance.now() - this.struckAt < 90) return;
     this.struckAt = performance.now();
     this.room.send("alien:melee:strike", { requestId: this.requestId(), aim: { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } });
   }

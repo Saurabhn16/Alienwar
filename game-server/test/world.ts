@@ -7,10 +7,12 @@ import { PhaseService } from "../src/systems/alien/PhaseService";
 import { AlienCounterplayService } from "../src/systems/alien/AlienCounterplayService";
 import { BoulderService } from "../src/systems/combat/BoulderService";
 import { CombatService } from "../src/systems/combat/CombatService";
+import { DroneService } from "../src/systems/combat/DroneService";
 import { FireService } from "../src/systems/combat/FireService";
 import { InfernoService } from "../src/systems/combat/InfernoService";
 import { MeleeService } from "../src/systems/combat/MeleeService";
 import { ShardService } from "../src/systems/combat/ShardService";
+import { TestudonService } from "../src/systems/combat/TestudonService";
 import { moveActor } from "../src/systems/movement";
 
 export const IDLE = { mx: 0, mz: 0, sprint: false, yaw: 0 };
@@ -36,15 +38,17 @@ export function createWorld() {
   const combat = new CombatService(world, state, {
     onFired: (a) => abilities.interrupt(a, "FIRED"),
     onDamaged: (a) => abilities.interrupt(a, "DAMAGED"),
-    onEliminated: (a) => { abilities.stop(a); shards.stop(a); melee.stop(a); phases.stop(a); boulders.stop(a); inferno.stop(a); },
+    onEliminated: (a) => { abilities.stop(a); shards.stop(a); melee.stop(a); phases.stop(a); boulders.stop(a); inferno.stop(a); drones.stop(a); testudon.stop(a); },
     throwBolt: (a, dir) => (a.powerId === "DIAMONDHEAD" ? shards.throwLance(a, dir) : inferno.throwBolt(a, dir)),
   }, () => 0);
   const shards = new ShardService(world, state, combat);
   const phases = new PhaseService(world);
-  const melee = new MeleeService(world, state, combat);
+  const melee = new MeleeService(world, state, combat, new AlienCounterplayService());
   const boulders = new BoulderService(world, state, combat, new AlienCounterplayService());
   const fire = new FireService(world, state, combat);
   const inferno = new InfernoService(world, state, combat, fire);
+  const drones = new DroneService(world, state, combat);
+  const testudon = new TestudonService(world, state, combat, new AlienCounterplayService(), abilities);
   return {
     state, world, actors, sent, abilities, combat,
     now: () => now,
@@ -63,6 +67,8 @@ export function createWorld() {
     strike(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { melee.use(actor, { requestId: `r${requests++}`, aim }); },
     phase(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { phases.use(actor, { requestId: `r${requests++}`, aim }); },
     hurl(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { boulders.use(actor, { requestId: `r${requests++}`, aim }); },
+    launchDrone(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { drones.use(actor, { requestId: `r${requests++}`, aim }); },
+    leap(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { testudon.leap(actor, { requestId: `r${requests++}`, aim }); },
     erupt(actor: Actor) { inferno.erupt(actor, { requestId: `r${requests++}`, aim: { x: 1, y: 0, z: 0 } }); },
     /** Runs whole server ticks. */
     run(ms: number, inputs = new Map<Actor, typeof IDLE & { crouch?: boolean; jump?: boolean }>()) {
@@ -77,6 +83,8 @@ export function createWorld() {
         phases.tick();
         boulders.tick(dt);
         inferno.tick(dt);
+        drones.tick();
+        testudon.tick();
         abilities.tick();
       }
     },

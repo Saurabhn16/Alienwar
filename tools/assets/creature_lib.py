@@ -120,6 +120,14 @@ def solid(verts, faces, group, material):
     """A small rigid part that follows one bone."""
     m = bpy.data.meshes.new("s"); m.from_pydata([tuple(v) for v in verts], [], faces); m.uv_layers.new(name="UVMap"); m.materials.append(mat(material)); o = bpy.data.objects.new("s", m); bpy.context.scene.collection.objects.link(o); o.vertex_groups.new(name=group).add(range(len(verts)), 1, "REPLACE")
     bm = bmesh.new(); bm.from_mesh(m); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(m); bm.free(); return o
+def lathe(base, axis, profile, bone, material, sides=12):
+    """A round part turned about `axis`. `profile` lists (height, radius); its UVs run once round and once up."""
+    axis = axis.normalized(); u = axis.orthogonal().normalized(); w = axis.cross(u); v = [base + axis * h + (u * math.cos(a) + w * math.sin(a)) * r for h, r in profile for a in (j / sides * math.tau for j in range(sides))]; n = len(profile)
+    f = [(i * sides + j, i * sides + (j + 1) % sides, (i + 1) * sides + (j + 1) % sides, (i + 1) * sides + j) for i in range(n - 1) for j in range(sides)] + [tuple(range((n - 1) * sides, n * sides)), tuple(range(sides - 1, -1, -1))]; o = solid(v, f, bone, material)
+    for q in o.data.polygons:
+        q.use_smooth = len(q.vertices) == 4
+        for l in q.loop_indices: i = o.data.loops[l].vertex_index; o.data.uv_layers[0].data[l].uv = ((i % sides) / sides * .98 + .01, .01 + .98 * (i // sides) / (n - 1))
+    return o
 def hexagon(at, r, y0, y1, r1, group, material):
     ring = lambda rr, y: [at + Vector((math.sin(k / 6 * math.tau) * rr, y, math.cos(k / 6 * math.tau) * rr * 1.08)) for k in range(6)]
     return solid(ring(r, y0) + ring(r1, y1), [(k, (k + 1) % 6, 6 + (k + 1) % 6, 6 + k) for k in range(6)] + [tuple(range(6, 12)), tuple(range(5, -1, -1))], group, material)

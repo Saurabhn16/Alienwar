@@ -31,6 +31,8 @@ export interface MotionInput {
   dashing: boolean;
   /** For bodies with their own clips: what they are doing, how far into it they are in seconds, and how strongly. */
   act?: { clip: string; time: number; weight: number; /** Follows the player's aim up and down. */ aims?: boolean };
+  /** Testudon: how far he is curled up, 0 to 1. */
+  curl?: number;
   /** In first person: where the eyes are and which way they look, in the world, and how close a wall is in front of them. */
   eyes?: { position: THREE.Vector3; quaternion: THREE.Quaternion; room: number };
   /** Skips the fine work for bodies far from the camera. */
