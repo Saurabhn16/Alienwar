@@ -45,6 +45,7 @@ export function TouchControls({ game }: { game: Game }) {
       <button className="pad crouch" aria-pressed={game.touch.crouch} onPointerDown={() => { game.touch.crouch = !game.touch.crouch; }}>Crouch</button>
       <button className="pad jump" onPointerDown={() => { game.touch.jump = true; }} onPointerUp={() => { game.touch.jump = false; }} onPointerCancel={() => { game.touch.jump = false; }}>Jump</button>
       <button className="pad aim" aria-pressed={game.touch.aim} onPointerDown={() => { game.touch.aim = !game.touch.aim; }}>Aim</button>
+      <button className="pad view" aria-label="Switch between first and third person" onPointerDown={() => game.toggleView()}>View<b>{game.firstPerson ? "1st" : "3rd"}</b></button>
       {box && <button className="pad open" onPointerDown={() => game.openNearbyBox()}>{core ? "Drain" : "Open"}</button>}
     </div>
   );

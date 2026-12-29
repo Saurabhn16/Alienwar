@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import type { AlienPowerId } from "@last16/shared";
+import { CROUCH_EYE_HEIGHT, EYE_HEIGHT, type AlienPowerId } from "@last16/shared";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { RARITY_COLORS, type Game, type Telegraph } from "../game";
@@ -8,7 +8,7 @@ import { playDrift, playLand, playStep } from "../sound";
 import { rockMesh } from "../world/kit";
 import { Creature } from "./creature";
 import { Flame } from "./flames";
-import { alienMaterial, bodyUniforms, creatureMaterial, humanMaterial } from "./materials";
+import { alienMaterial, bodyUniforms, creatureMaterial, humanMaterial, limbsOf, SHADOW_ONLY } from "./materials";
 import { Rig, type MotionInput } from "./rig";
 import { SPECIES, type Pose } from "./species";
 import { createWeapon, EJECTOR, MUZZLE } from "./weapon";
@@ -60,6 +60,7 @@ class Body {
   private become(power: AlienPowerId | undefined, now: number) {
     if (this.alien) {
       this.root.remove(this.alien.root);
+      for (const mesh of this.alien.meshes) this.own.delete(mesh);
       for (const m of new Set(this.alien.meshes.map((x) => x.material as THREE.Material))) m.dispose();
       this.alien = undefined;
     }
@@ -84,6 +85,7 @@ class Body {
   update(dt: number, camera: THREE.Camera) {
     const { game, fx, root, uniforms: u } = this, a = game.room.state.avatars.get(this.id);
     if (!a) return;
+    for (const [mesh, own] of this.own) mesh.material = own.material;
     const mine = this.id === game.avatarId, now = performance.now() / 1000, server = game.serverNow();
     const power = game.shownPower(this.id);
     if (power !== this.power) this.become(power, now);
@@ -106,8 +108,9 @@ class Body {
     }
     this.height = y > 0.12 ? y : y < 0.05 ? 0 : this.height;
     root.position.set(x, y < 0.004 ? 0 : y, z);
-    const yaw = mine ? game.yaw : a.yaw;
-    root.rotation.y += Math.atan2(Math.sin(yaw - root.rotation.y), Math.cos(yaw - root.rotation.y)) * Math.min(1, dt * 16);
+    const yaw = mine ? game.yaw : a.yaw, eyes = mine && game.throughEyes;
+    if (eyes) root.rotation.y = yaw;
+    else root.rotation.y += Math.atan2(Math.sin(yaw - root.rotation.y), Math.cos(yaw - root.rotation.y)) * Math.min(1, dt * 16);
 
     // --- What it is doing
     const speed = Math.hypot(this.velocity.x, this.velocity.z), sin = Math.sin(root.rotation.y), cos = Math.cos(root.rotation.y);
@@ -145,6 +148,7 @@ class Body {
       reload: this.reloadStart < 0 ? -1 : (now - this.reloadStart) / 1.8, dead: this.diedAt < 0 ? -1 : now - this.diedAt,
       pose: this.poseShape, poseWeight: this.pose, dashing, detailed: distance < 45,
       act: creature && this.act(now, since, !!reveal),
+      eyes: eyes ? game.eyes : undefined,
     };
 
     // --- Transformation: the human burns away exactly where the alien appears.
@@ -194,7 +198,7 @@ class Body {
     }
     this.wasDashing = dashing;
     // The finished alien sheds a little of what it is made of. Never while cloaked: that would give the player away.
-    if (a.alive && species && morph >= 1 && a.opacity === 100 && distance < 24 && Math.random() < dt * 9) this.shed(species.motes, species.glow, x, z);
+    if (a.alive && species && morph >= 1 && !eyes && a.opacity === 100 && distance < 24 && Math.random() < dt * 9) this.shed(species.motes, species.glow, x, z);
     // Jammed gear spits sparks and short arcs that crawl over the body.
     if (a.alive && a.jammedUntil > server && Math.random() < dt * 38) {
       let turn = Math.random() * Math.PI * 2, h = 0.3 + Math.random() * 1.4;
@@ -207,8 +211,32 @@ class Body {
       fx.emit({ at: A.set(x, h, z), count: 2, color: ELECTRIC, size: 0.025, life: 0.4, speed: 2, gravity: 6, glow: true });
     }
     // A camera pressed against the player's back should not show the inside of the body.
-    if (mine) root.visible = distance > 1.05 || a.y > 0.5;
+    if (mine) this.look(eyes);
+    if (mine) root.visible = eyes || distance > 1.05 || a.y > 0.5;
+    if (mine) {
+      // Slowly, so that the bobbing of a head does not shake the picture.
+      const head = creature?.bone("Head").getWorldPosition(A).y;
+      this.eyeHeight = damp(this.eyeHeight, head === undefined ? (a.crouching ? CROUCH_EYE_HEIGHT + 0.1 : EYE_HEIGHT + 0.12) : Math.max(0.8, head - root.position.y + 0.06), 9, dt);
+    }
   }
+  /** The player's own limbs, made for each part of his body when he first looks out of it. */
+  private readonly own = new Map<THREE.SkinnedMesh, THREE.SkinnedMesh>();
+  /** Swaps the whole body for its limbs in first person. The whole one goes on throwing the shadow. */
+  private look(eyes: boolean) {
+    for (const rig of [this.human, this.alien]) for (const mesh of rig?.meshes ?? []) {
+      let own = this.own.get(mesh);
+      if (!own) {
+        if (!eyes) continue;
+        this.own.set(mesh, (own = limbsOf(mesh)));
+        mesh.parent!.add(own);
+      }
+      own.visible = eyes && mesh.visible;
+      if (eyes) mesh.material = SHADOW_ONLY;
+    }
+  }
+  /** How far above his feet the player sees from in first person. */
+  eyeHeight = EYE_HEIGHT + 0.12;
+
   private shed(kind: number, glow: string, x: number, z: number) {
     const { fx } = this, turn = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.25, y = this.root.position.y;
     const at = A.set(x + Math.cos(turn) * r, y + 0.4 + Math.random() * 1.3, z + Math.sin(turn) * r);
@@ -279,8 +307,10 @@ class Body {
 
   /** Fire on his head and hands. It flares while he gathers a throw and dies down with him. */
   private burn(body: Creature, now: number, dt: number, life: number, casting: boolean) {
+    const hidden = this.id === this.game.avatarId && this.game.throughEyes;
     const wisp = this.flames.size === 1 && this.flames.get("Head");
     if (wisp) {
+      wisp.mesh.visible = !hidden;
       const head = body.bone("Head"), at = head.getWorldPosition(A).add(D.set(0, 0.055, 0));
       wisp.mesh.position.copy(this.root.worldToLocal(at));
       wisp.update(now * 0.55, B.copy(this.velocity).multiplyScalar(-0.07).clampLength(0, 0.5), life * (0.62 + 0.1 * Math.sin(now * 2.3) + (casting ? 0.4 : 0)));
@@ -290,6 +320,7 @@ class Body {
     if (trail.length() > 0.8) trail.setLength(0.8);
     this.heat += ((casting ? 1 : 0) - this.heat) * Math.min(1, dt * 7);
     for (const [bone, f] of this.flames) {
+      f.mesh.visible = bone !== "Head" || !hidden;
       const head = bone === "Head", mine = bone.startsWith("L") === left;
       f.mesh.position.copy(this.root.worldToLocal(body.bone(bone).getWorldPosition(A)));
       f.mesh.position.y += head ? 0.07 : -0.06;
@@ -422,6 +453,7 @@ class Body {
   }
 
   dispose() {
+    for (const [mesh, own] of this.own) mesh.material = own.material;
     this.become(undefined, 0);
     for (const m of new Set(this.human.meshes.map((x) => x.material as THREE.Material))) m.dispose();
   }

@@ -66,7 +66,7 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
           <span>{own.reloadEndsAt > 0 ? rounds.refill : rounds.name}</span>
         </div>}
       </div>
-      <div className="help">WASD move · Shift sprint · Space jump · C crouch · click fire · right click aim · R reload · Q alien power · E open · Esc frees the mouse</div>
+      <div className="help">WASD move · Shift sprint · Space jump · C crouch · click fire · right click aim · V first or third person · R reload · Q alien power · E open · Esc frees the mouse</div>
       {game.debug && <Debug game={game} />}
     </div>
   );

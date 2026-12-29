@@ -31,6 +31,8 @@ export interface MotionInput {
   dashing: boolean;
   /** For bodies with their own clips: what they are doing, how far into it they are in seconds, and how strongly. */
   act?: { clip: string; time: number; weight: number; /** Follows the player's aim up and down. */ aims?: boolean };
+  /** In first person: where the eyes are and which way they look, in the world, and how close a wall is in front of them. */
+  eyes?: { position: THREE.Vector3; quaternion: THREE.Quaternion; room: number };
   /** Skips the fine work for bodies far from the camera. */
   detailed: boolean;
 }
@@ -274,6 +276,33 @@ export class Rig {
     }
   }
 
+  /** In first person the weapon is held to the picture rather than to the shoulder, and the arms follow it. */
+  private holdBeforeEyes(dt: number, m: MotionInput, eyes: NonNullable<MotionInput["eyes"]>, kick: number, low: number, reload: number) {
+    this.sight = damp(this.sight, m.aiming && m.reload < 0 ? 1 : 0, 15, dt);
+    // It lags a little behind the look, which gives it weight.
+    const turn = v().set(0, 0, -1).applyQuaternion(eyes.quaternion), yaw = Math.atan2(turn.x, turn.z), pitch = Math.asin(clamp(turn.y, -1, 1));
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    this.drag.x = clamp(damp(this.drag.x + wrap(yaw - this.looked.x), 0, 14, dt), -0.09, 0.09);
+    this.drag.y = clamp(damp(this.drag.y + pitch - this.looked.y, 0, 14, dt), -0.07, 0.07);
+    this.looked.set(yaw, pitch);
+    const s = this.sight, hip = 1 - s, away = clamp(1 - (eyes.room - 0.35) / 0.65, 0, 1), rest = Math.max(hip * low * 0.55, away);
+    const step = clamp(this.speed / 5, 0, 1) * (hip * 0.8 + 0.2) * (1 - this.air), a = this.cycle * Math.PI * 2;
+    const at = v().set(
+      lerp(0.105, 0, s) + Math.sin(a) * 0.011 * step - reload * 0.03 - rest * 0.03,
+      lerp(-0.175, -SIGHT_LINE, s) - Math.abs(Math.cos(a)) * 0.012 * step + Math.sin(this.time * 1.7) * 0.0022 * (hip + 0.25) - reload * 0.045 - rest * 0.06 + this.dip * 0.12,
+      lerp(-0.27, -0.3, s) + kick * lerp(0.035, 0.022, s) + away * 0.1,
+    );
+    const g = this.gun, inverse = this.root.getWorldQuaternion(q()).invert();
+    g.position.copy(this.root.worldToLocal(at.applyQuaternion(eyes.quaternion).add(eyes.position)));
+    // Weapon space looks along +z, the eyes along -z.
+    const tilt = T.q1.setFromEuler(EULER.set(rest * 0.5 - reload * 0.35 - kick * 0.03 * hip + this.drag.y * 0.6, Math.PI + rest * 0.75 + reload * 0.3 - this.drag.x * 0.6, reload * 0.5 + Math.sin(a) * 0.012 * step, "YXZ"));
+    g.quaternion.copy(inverse).multiply(eyes.quaternion).multiply(tilt);
+  }
+  /** 0 at the hip, 1 with the eye behind the sights. */
+  private sight = 0;
+  private readonly drag = new THREE.Vector2();
+  private readonly looked = new THREE.Vector2();
+
   /** Shoulders the weapon along the aim, then brings both hands to it. */
   private holdWeapon(dt: number, m: MotionInput, kick: number, armed: number) {
     const b = this.bones, k = this.species?.gunScale ?? 1;
@@ -287,6 +316,7 @@ export class Rig {
     const g = this.gun;
     g.quaternion.setFromEuler(EULER.set(m.pitch * lerp(0.3, 1, r) + low * 0.62 - reload * 0.28 - kick * 0.05, low * 0.75 + reload * 0.22, reload * 0.45 + low * 0.15, "YXZ"));
     g.position.set(shoulder.x + 0.075 * k + low * 0.05, shoulder.y - 0.075 - low * 0.17 - reload * 0.03 + bob + breath, shoulder.z + 0.3 * k - low * 0.04 - kick * 0.035);
+    if (m.eyes) this.holdBeforeEyes(dt, m, m.eyes, kick, low, reload);
     if (armed < 0.02 || m.dead >= 0) return;
 
     const world = this.root.getWorldQuaternion(q()).multiply(g.quaternion);
@@ -307,7 +337,7 @@ export class Rig {
     this.curl("R", 0.75, 0.35);
 
     // Reload: reach the magazine, drop it, fetch another from the vest, seat it, return.
-    const p = m.reload, support = at(FOREGRIP), mag = at(MAG_HOLD);
+    const p = m.reload, support = at(m.eyes ? NEAR_FOREGRIP : FOREGRIP), mag = at(MAG_HOLD);
     const pouch = this.root.localToWorld(v().set(0.17, shoulder.y - 0.46, 0.2));
     let hold = support;
     if (p >= 0) {
@@ -320,7 +350,11 @@ export class Rig {
   }
 }
 
+/** Height of the sights above the grip. */
+const SIGHT_LINE = 0.153;
 const EULER = new THREE.Euler();
+/** Held shorter in first person, where the weapon is further from the shoulder. */
+const NEAR_FOREGRIP = FOREGRIP.clone().setZ(0.23);
 const GRIP = new THREE.Vector3(0, 0.005, 0.0), MAG_HOLD = MAGAZINE.clone().add(new THREE.Vector3(0, -0.06, 0.01));
 const RIGHT_FINGERS = new THREE.Vector3(0.12, 0.3, 1), LEFTWARD = new THREE.Vector3(1, 0, -0.1);
 const LEFT_FINGERS = new THREE.Vector3(-0.75, 0.25, 0.75), UPWARD = new THREE.Vector3(-0.35, 1, 0);

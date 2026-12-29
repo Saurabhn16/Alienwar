@@ -88,6 +88,41 @@ function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species, 
   m.customProgramCacheKey = () => (alien ? "last16-alien" : arrives ? "last16-creature" : "last16-human");
 }
 
+/** Seen by the sun but not by the player: his own body in first person, which still throws its shadow. */
+export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const LIMB = /arm|hand|finger|leg|thigh|calf|foot|toe|tail|hips|pelvis/i;
+const limbs = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+
+/** What a player sees of his own body: arms, legs and tail, without the trunk and head that he looks out of. */
+export function limbsOf(mesh: THREE.SkinnedMesh): THREE.SkinnedMesh {
+  let g = limbs.get(mesh.geometry);
+  if (!g) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, from = mesh.geometry.index!, keep: number[] = [];
+    const limb = mesh.skeleton.bones.map((b) => LIMB.test(b.name)), owned = (i: number) => {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) if (limb[skinIndex.getComponent(i, k)]) sum += skinWeight.getComponent(i, k);
+      return sum > 0.5;
+    };
+    for (let i = 0; i < from.count; i += 3) {
+      const t = [from.getX(i), from.getX(i + 1), from.getX(i + 2)];
+      if (t.every(owned)) keep.push(...t);
+    }
+    g = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) g.setAttribute(name, attribute);
+    g.setIndex(keep);
+    limbs.set(mesh.geometry, g);
+  }
+  const out = new THREE.SkinnedMesh(g, mesh.material);
+  out.bind(mesh.skeleton, mesh.bindMatrix);
+  out.position.copy(mesh.position);
+  out.quaternion.copy(mesh.quaternion);
+  out.scale.copy(mesh.scale);
+  out.frustumCulled = false;
+  out.receiveShadow = true;
+  out.visible = false;
+  return out;
+}
+
 export function humanMaterial(source: THREE.MeshStandardMaterial, u: BodyUniforms, tint: string) {
   const m = source.clone();
   if (!/head/.test(source.name)) m.color.set(tint);

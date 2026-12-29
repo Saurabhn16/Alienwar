@@ -12,6 +12,13 @@ Downloads live outside the repository, in `E:\ben10-assets`.
 | Modular Chainlink Fence | https://polyhaven.com/a/modular_chainlink_fence | James Ray Cock, Amal Kumar | CC0 1.0 | 89,232 | 16 MB | Downloaded, not used |
 | Concrete Road Barrier | https://polyhaven.com/a/concrete_road_barrier | Amal Kumar | CC0 1.0 | 80,776 | 11 MB | Downloaded, not used |
 | Water Manhole Cover | https://polyhaven.com/a/water_manhole_cover | see source page | CC0 1.0 | 6,301 | 1K textures | In game, `manhole.glb`, 1,001 triangles, 259 KB |
+| Scythian Tombs, pure sky | https://polyhaven.com/a/scythian_tombs_puresky | Poly Haven, see source page | CC0 1.0 | - | 1K textures | In game, `sky.hdr` (1269 KB, light) and `clouds.ktx2` (627 KB, picture) |
+| Grass Medium 02 | https://polyhaven.com/a/grass_medium_02 | Poly Haven, see source page | CC0 1.0 | 7,842 | 1K textures | In game, `grass_a/b/c.glb`, 250, 200 and 280 triangles, about 96 KB each |
+| Shrub 02 | https://polyhaven.com/a/shrub_02 | Poly Haven, see source page | CC0 1.0 | 27,254 | 1K textures | In game, `shrub.glb`, 1,500 triangles, 199 KB |
+| Dry Branches Medium 01 | https://polyhaven.com/a/dry_branches_medium_01 | Poly Haven, see source page | CC0 1.0 | 16,803 | 1K textures | In game, `branch.glb`, 500 triangles, 81 KB |
+| Cardboard Box 01 | https://polyhaven.com/a/cardboard_box_01 | Poly Haven, see source page | CC0 1.0 | 16,952 | 1K textures | In game, `cardboard.glb`, 500 triangles, 205 KB |
+| Rusted Wheel Rim 01 | https://polyhaven.com/a/rusted_wheel_rim_01 | Poly Haven, see source page | CC0 1.0 | 16,440 | 1K textures | In game, `wheel_rim.glb`, 1,126 triangles, 82 KB |
+| Asphalt Damage 001 | https://ambientcg.com/view?id=AsphaltDamage001 | ambientCG | CC0 1.0 | - | 1K textures | In game, `road_damage.ktx2`, 223 KB |
 | Abandoned Slipway (sky) | https://polyhaven.com/a/abandoned_slipway | see source page | CC0 1.0 | - | 6.4 MB | Downloaded, not used |
 | Troll | https://sketchfab.com/3d-models/59e679e0da5c4906935b8841aefe6dc0 | Timsblends | CC Attribution | 23,066 faces, 12 clips (site figures, unchecked) | - | **Not downloaded: needs a Sketchfab login** |
 

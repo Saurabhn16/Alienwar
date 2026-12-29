@@ -14,7 +14,7 @@ Asset preview: `docs/screenshots/phase1/asset-preview.jpg`. In-game pictures are
 | 9 other buildings | `City.tsx` `building()` | **Done** | Facade kit bays put together at run time, near and far versions, some shelled |
 | 4 ruined walls | `ruin()` | **Done** | Kit walls with broken crests, modelled in Blender |
 | Boundary wall, skyline, fallen spire | `outskirts()` | **Done** | Scanned-style blast walls; a front row of kit facades; far blocks wearing pictures of the kit; a modelled hull |
-| Roads, pavements, litter | `streets()`, `scatter()` | **Done** | Weathered tarmac with puddles, loose slabs, manholes, broken stone |
+| Roads, pavements, litter | `streets()`, `scatter()` | **Done** | Weathered tarmac with grit, oil and reflecting puddles, broken patches, weeds, rubbish, loose slabs, manholes, broken stone |
 | Outer squares | `shared/src/world.ts` | **Done** | 2 trucks, 4 cars, 3 dumpsters, barriers, a second power line, all with server collision |
 | Alien pod (core box) | `Scene.tsx` `CoreBox` | To do | Original model |
 | Fireball | `Scene.tsx` | Keep | A ball of light inside particles |

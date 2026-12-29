@@ -18,6 +18,13 @@ const PROPS={
  blast_wall_painted:{id:"23c4dfca",size:3.1,axis:1,tris:260,tex:512,keep:/^Object_12$/},
  // From Poly Haven, in the folder beside
  manhole:{file:"../polyhaven/water_manhole_cover/water_manhole_cover.gltf",size:.8,axis:0,tris:900,tex:512},
+ grass_a:{file:"../polyhaven2/grass_medium_02/m.gltf",size:.34,axis:1,tris:250,tex:512,keep:/_c$/,cut:.35},
+ grass_b:{file:"../polyhaven2/grass_medium_02/m.gltf",size:.22,axis:1,tris:200,tex:512,keep:/_a$/,cut:.35},
+ grass_c:{file:"../polyhaven2/grass_medium_02/m.gltf",size:.3,axis:1,tris:280,tex:512,keep:/_e$/,cut:.35},
+ shrub:{file:"../polyhaven2/shrub_02/m.gltf",size:.75,axis:1,tris:1500,tex:512,keep:/_d$/,cut:.4},
+ branch:{file:"../polyhaven2/dry_branches_medium_01/m.gltf",size:1.3,axis:2,tris:500,tex:256,keep:/_b$/},
+ cardboard:{file:"../polyhaven2/cardboard_box_01/m.gltf",size:.42,axis:0,tris:500,tex:512},
+ wheel_rim:{file:"../polyhaven2/rusted_wheel_rim_01/m.gltf",size:.46,axis:0,tris:900,tex:256},
 };
 for(const [name,s] of Object.entries(PROPS)){if(only.length&&!only.includes(name))continue;
  const src=await io.read(`${SRC}/${s.file??fs.readdirSync(SRC).find(d=>d.startsWith(s.id))+"/m.glb"}`),groups=new Map;
@@ -38,5 +45,11 @@ for(const [name,s] of Object.entries(PROPS)){if(only.length&&!only.includes(name
  // Showroom paint would mirror the sky: give it a floor of roughness and hardly any metal.
  if(s.dull)for(const mt of groups.keys()){if(/glass/i.test(mt.getName()))continue;mt.setMetallicFactor(.25);const t=mt.getMetallicRoughnessTexture();if(!t){mt.setRoughnessFactor(.9);continue}
   const {data,info}=await sharp(t.getImage()).removeAlpha().raw().toBuffer({resolveWithObject:true});for(let i=1;i<data.length;i+=3)data[i]=Math.max(data[i],s.dull*255);t.setImage(new Uint8Array(await sharp(data,{raw:{width:info.width,height:info.height,channels:3}}).png().toBuffer())).setMimeType("image/png")}
+ // Leaves are cut out rather than blended, which needs no sorting. They are lit from both sides.
+ // Poly Haven keeps the outline of a leaf in a picture of its own, alpha.png beside the model. The colour is spread outwards under it, or black would creep in at the rim.
+ if(s.cut)for(const mt of groups.keys()){const t=mt.getBaseColorTexture(),size=s.tex,rgb=await sharp(t.getImage()).removeAlpha().resize(size,size).raw().toBuffer(),a=await sharp(`${SRC}/${s.file.replace(/[^/]*$/,"alpha.png")}`).resize(size,size).toColourspace("b-w").extractChannel(0).raw().toBuffer(),out=Buffer.alloc(size*size*4);
+  let mean=[0,0,0],n=0;for(let i=0;i<a.length;i++)if(a[i]>200){n++;for(let c=0;c<3;c++)mean[c]+=rgb[i*3+c]}mean=mean.map(x=>x/n);for(let i=0;i<a.length;i++){const k=a[i]>200?1:0;for(let c=0;c<3;c++)out[i*4+c]=k?rgb[i*3+c]:mean[c];out[i*4+3]=a[i]}
+  t.setImage(new Uint8Array(await sharp(out,{raw:{width:size,height:size,channels:4}}).png().toBuffer())).setMimeType("image/png");console.log(name,"leaf colour",mean.map(Math.round).join())}
+ if(s.cut)for(const mt of groups.keys())mt.setAlphaMode("MASK").setAlphaCutoff(s.cut).setDoubleSided(true);
  await src.transform(textureCompress({encoder:sharp,targetFormat:"png",resize:[s.tex,s.tex]}));
  console.log(name,"triangles",total,"->",tris,"size",d.toArray().map(x=>x.toFixed(2)).join(" x "),"materials",groups.size);await save(src,`${OUT}/${name}.glb`)}

@@ -1,3 +1,4 @@
+import { Quaternion, Vector3 } from "three";
 import { Client, type Room } from "@colyseus/sdk";
 import {
   ALIENS, INTERACT_RANGE, type AlienLevel, type AlienPowerId, type AlienRarity, type BoxType,
@@ -23,6 +24,7 @@ export const RARITY_COLORS: Record<AlienRarity, string> = {
 export const rarityLabel = (rarity: AlienRarity) => rarity[0] + rarity.slice(1).toLowerCase();
 
 const TOKEN_KEY = "last16:reconnect";
+const VIEW_KEY = "last16:view";
 const PULSE_MS = 700;
 
 /** Connection plus short-lived visual effects. All rules live on the server. */
@@ -47,7 +49,7 @@ export class Game {
   readonly firedAt = new Map<string, number>();
   readonly hurtAt = new Map<string, number>();
   /** Bodies on screen, so that shots can leave the right barrel. */
-  readonly bodies = new Map<string, { fire(): { x: number; y: number; z: number }; palm(left: boolean): { x: number; y: number; z: number } }>();
+  readonly bodies = new Map<string, { eyeHeight: number; fire(): { x: number; y: number; z: number }; palm(left: boolean): { x: number; y: number; z: number } }>();
   /** How many bolts of fire each avatar has thrown: odd ones leave the left hand. */
   readonly throws = new Map<string, number>();
   /** Bolts that went out since the last frame. */
@@ -60,6 +62,17 @@ export class Game {
   yaw = 0;
   /** Camera tilt; positive looks down. */
   pitch = 0.12;
+  /** Seen through the player's own eyes rather than over the shoulder. Remembered between matches. */
+  firstPerson = localStorage.getItem(VIEW_KEY) === "first";
+  toggleView() {
+    this.firstPerson = !this.firstPerson;
+    localStorage.setItem(VIEW_KEY, this.firstPerson ? "first" : "third");
+  }
+  /** Set by the camera every frame, for the weapon to be held in front of. */
+  readonly eyes = { position: new Vector3(), quaternion: new Quaternion(), room: 9 };
+  /** True while the picture really is drawn from the eyes; dying and transforming are always shown from outside. */
+  get throughEyes() { return this.firstPerson && !!this.me?.alive && !this.reveals.has(this.avatarId); }
+
   /** What the player is holding right now, from keyboard, mouse or touch. */
   readonly keys = new Set<string>();
   readonly touch = { x: 0, y: 0, sprint: false, crouch: false, jump: false, aim: false };

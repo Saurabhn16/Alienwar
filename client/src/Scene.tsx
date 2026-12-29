@@ -16,6 +16,7 @@ import { Avatar } from "./character/Avatar";
 import { warmupMeshes } from "./character/materials";
 import { SPECIES } from "./character/species";
 import { Effects } from "./fx";
+import { GroundingPass } from "./post";
 import { RARITY_COLORS, type Game, type NearbyBox, type Pulse, type Reveal, type Telegraph } from "./game";
 import { City } from "./world/City";
 import { random } from "./world/builder";
@@ -31,14 +32,17 @@ const FIREBALL_SPEED = 20, BOULDER_SPEED = 20, EMBER_SPEED = 42, BLADE_SPEED = 3
 /** Phones get lighter graphics to stay smooth. */
 const SMALL_DEVICE = matchMedia("(pointer: coarse)").matches;
 const INPUT_INTERVAL = 1 / 30;
-const HAZE = "#8b8f8c";
-const SUN = new THREE.Vector3(38, 46, 26);
+const HAZE = "#a39a8c";
+/** Low, and shining down the main street, so that its houses throw long shadows across it. */
+const SUN = new THREE.Vector3(62, 33, 21);
+/** Turns the sky so that its own sun stands where the light comes from. */
+const SKY_TURN = new THREE.Euler(0, 0.3, 0);
 const { damp, clamp, smoothstep } = THREE.MathUtils;
 
 export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
   return (
     <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={1} camera={{ fov: 62, near: 0.08, far: 320, position: [0, 6, 12] }}
-      gl={{ antialias: SMALL_DEVICE, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.92 }}>
+      gl={{ antialias: SMALL_DEVICE, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.96 }}>
       <Atmosphere game={game} />
       <City />
       <Entities game={game} />
@@ -54,18 +58,38 @@ let strained = false;
 /** False while shaders are being built and nothing is drawn yet. */
 let prepared = false;
 
+/** The photographed sky, sharper than the one that gives light. It drifts, and sinks into the haze that swallows the far houses. */
+function skyDome(clouds: THREE.Texture) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(280, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: clouds }, haze: { value: new THREE.Color(HAZE) }, turn: { value: 0 } },
+    vertexShader: "varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}",
+    // Compressed pictures are stored top row first. The derivative of the angle jumps at the seam, so the detail level is given.
+    fragmentShader: `uniform sampler2D map;uniform vec3 haze;uniform float turn;varying vec3 vDir;
+      void main(){vec3 d=normalize(vDir);vec2 uv=vec2(atan(d.z,d.x)/6.28318+.5+turn,.5-asin(clamp(d.y,.004,1.))/3.14159);
+      vec3 c=textureLod(map,uv,0.).rgb;c=c*c*1.5+c*.35;gl_FragColor=vec4(mix(haze,c,smoothstep(-.02,.26,d.y)),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1; // after what is solid, so that only the open sky is painted
+  mesh.onBeforeRender = () => { (mesh.material as THREE.ShaderMaterial).uniforms.turn.value = SKY_TURN.y / (Math.PI * 2) + ((performance.now() / 1000) * 0.00012) % 1; };
+  return mesh;
+}
+
 /** Low sun through dust. Only the area around the player is given shadows, so they stay sharp. */
 function Atmosphere({ game }: { game: Game }) {
   const scene = useThree((s) => s.scene);
   const sun = useRef<THREE.DirectionalLight>(null!);
   useEffect(() => {
-    const { sky } = assets();
-    scene.background = scene.environment = sky;
-    scene.backgroundBlurriness = 0.12;
-    scene.backgroundIntensity = 0.75;
+    const { sky, clouds } = assets();
+    scene.environment = sky;
+    const dome = skyDome(clouds);
+    scene.add(dome);
+    scene.environmentRotation.copy(SKY_TURN);
     scene.environmentIntensity = 0.62;
-    scene.fog = new THREE.FogExp2(HAZE, 0.0105);
-    return () => { scene.background = scene.environment = scene.fog = null; };
+    scene.fog = new THREE.FogExp2(HAZE, 0.0088);
+    return () => { scene.remove(dome); dome.geometry.dispose(); (dome.material as THREE.Material).dispose(); scene.environment = scene.fog = null; };
   }, [scene]);
   const reach = SMALL_DEVICE ? 26 : 38, size = SMALL_DEVICE ? 1024 : 2048;
   const odd = useRef(false);
@@ -85,9 +109,9 @@ function Atmosphere({ game }: { game: Game }) {
   });
   return (
     <>
-      <directionalLight ref={sun} intensity={3.1} color="#ffdcb0" castShadow shadow-mapSize={[size, size]} shadow-bias={-0.0004} shadow-normalBias={0.035} shadow-radius={2.5}
-        shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} shadow-camera-near={1} shadow-camera-far={130} />
-      <hemisphereLight args={["#b9c6d2", "#5a5348", 0.45]} />
+      <directionalLight ref={sun} intensity={5.2} color="#ffc98f" castShadow shadow-mapSize={[size, size]} shadow-bias={-0.0004} shadow-normalBias={0.035} shadow-radius={2.5}
+        shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} shadow-camera-near={1} shadow-camera-far={150} />
+      <hemisphereLight args={["#9fb4cc", "#5a4c3a", 0.22]} />
     </>
   );
 }
@@ -114,14 +138,16 @@ function Warmup({ onReady }: { onReady: () => void }) {
 }
 
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2(1e-3, 1e-3) } },
   vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-  // Cool shadows, warm highlights, slightly drained colour, soft vignette and a little grain.
-  fragmentShader: `uniform sampler2D tDiffuse;uniform float uTime;varying vec2 vUv;
-    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;float l=dot(c,vec3(.2126,.7152,.0722));
-    c=mix(vec3(l),c,.88);c+=mix(vec3(-.006,.004,.012),vec3(.014,.005,-.012),smoothstep(.1,.75,l));c=mix(c,c*c*(3.-2.*c),.28);
-    vec2 d=vUv-.5;c*=1.-dot(d,d)*.62;
-    c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453)-.5)*.016;gl_FragColor=vec4(c,1.);}`,
+  // Sharpens what scaling has softened, then cool shadows, warm highlights, slightly drained colour, soft vignette and a little grain.
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float uTime;uniform vec2 uTexel;varying vec2 vUv;
+    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb,a=texture2D(tDiffuse,vUv+vec2(uTexel.x,0)).rgb,b=texture2D(tDiffuse,vUv-vec2(uTexel.x,0)).rgb,d=texture2D(tDiffuse,vUv+vec2(0,uTexel.y)).rgb,e=texture2D(tDiffuse,vUv-vec2(0,uTexel.y)).rgb;
+    vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));c=clamp(c+(c*4.-a-b-d-e)*.22,lo,hi);
+    float l=dot(c,vec3(.2126,.7152,.0722));
+    c=mix(vec3(l),c,.93);c+=mix(vec3(-.010,.001,.014),vec3(.016,.006,-.016),smoothstep(.12,.7,l));c=mix(c,c*c*(3.-2.*c),.34);
+    vec2 f=vUv-.5;c*=1.-dot(f,f)*.55;
+    c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453)-.5)*.02;gl_FragColor=vec4(c,1.);}`,
 };
 
 /** Draws the final image, and lowers the resolution when the graphics card cannot keep up. */
@@ -131,10 +157,11 @@ function Picture() {
   const timing = useRef({ frames: 0, time: 0, calm: 0 });
   const composer = useMemo(() => {
     if (SMALL_DEVICE) return undefined;
-    const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }));
     const grade = new ShaderPass(GRADE);
     // Only things brighter than white bloom, so daylight surfaces stay crisp.
     c.addPass(new RenderPass(scene, camera));
+    c.addPass(new GroundingPass(camera));
     c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 1.6));
     c.addPass(new OutputPass());
     const edges = new FXAAPass();
@@ -156,6 +183,7 @@ function Picture() {
     gl.setSize(size.width, size.height, false);
     composer?.c.setPixelRatio(scale.current);
     composer?.c.setSize(size.width, size.height);
+    composer?.grade.uniforms.uTexel.value.set(1 / (size.width * scale.current), 1 / (size.height * scale.current));
   };
   useEffect(apply, [composer, gl, size]);
   const preparing = useRef(false);
@@ -625,7 +653,7 @@ function Controls({ game }: { game: Game }) {
   const focus = useRef(new THREE.Vector3());
   /** How far the camera is held off a wall; let go of slowly, or the corner he just left would get in the way. */
   const outward = useRef(new THREE.Vector3());
-  const view = useRef({ side: 0.62, up: 0.12, back: 3, fov: 62, free: 3, shake: 0, roll: 0 });
+  const view = useRef({ side: 0.62, up: 0.12, back: 3, fov: 62, free: 3, shake: 0, roll: 0, eyeFov: 72 });
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -637,6 +665,7 @@ function Controls({ game }: { game: Game }) {
       if (e.code === "KeyF") game.secondAttack();
       if (e.code === "KeyE") game.openNearbyBox();
       if (e.code === "KeyR") game.reload();
+      if (e.code === "KeyV") game.toggleView();
     };
     const up = (e: KeyboardEvent) => game.keys.delete(e.code);
     const release = () => game.releaseAll();
@@ -709,6 +738,23 @@ function Controls({ game }: { game: Game }) {
     const wobble = () => (Math.random() - 0.5) * v.shake;
     camera.rotation.set(-game.pitch + game.kick + wobble(), game.yaw + wobble(), 0, "YXZ");
 
+    const lens = camera as THREE.PerspectiveCamera;
+    if (game.throughEyes) {
+      const ahead = power ? 0.12 : 0, body = game.bodies.get(game.avatarId);
+      // Running along a wall the head tips away from it.
+      v.roll = damp(v.roll, -0.2 * (me.wallX * Math.cos(game.yaw) - me.wallZ * Math.sin(game.yaw)), 8, dt);
+      camera.rotation.z = v.roll;
+      camera.position.set(f.x - Math.sin(game.yaw) * ahead, f.y - (me.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT) + (body?.eyeHeight ?? EYE_HEIGHT), f.z - Math.cos(game.yaw) * ahead);
+      v.free = 0;
+      v.eyeFov = damp(v.eyeFov, aiming ? 48 : fast ? 78 : 72, 12, dt);
+      if (Math.abs(lens.fov - v.eyeFov) > 0.01) { lens.fov = v.eyeFov; lens.updateProjectionMatrix(); }
+      game.eyes.position.copy(camera.position);
+      game.eyes.quaternion.copy(camera.quaternion);
+      game.eyes.room = rayWorld(camera.position, camera.getWorldDirection(P), 2);
+      return send(dt, me, eye);
+    }
+    v.roll = 0;
+
     // First out to the shoulder, then back; each leg stops at walls.
     const right = P.set(1, 0, 0).applyEuler(camera.rotation).clone(), out = me.phasing ? v.side : Math.min(v.side, clearance(f, right, v.side));
     const pivot = f.clone().addScaledVector(right, out);
@@ -717,9 +763,11 @@ function Controls({ game }: { game: Game }) {
     // Snaps in at once so nothing is ever clipped, but eases back out.
     v.free = free < v.free ? free : damp(v.free, free, 6, dt);
     camera.position.copy(pivot).addScaledVector(back, v.free);
-    const lens = camera as THREE.PerspectiveCamera;
     if (Math.abs(lens.fov - v.fov) > 0.01) { lens.fov = v.fov; lens.updateProjectionMatrix(); }
+    send(dt, me, eye);
+  }, -1); // before the bodies, because in first person the weapon is held to the camera
 
+  const send = (dt: number, me: NonNullable<Game["me"]>, eye: number) => {
     sinceSend.current += dt;
     if (sinceSend.current < INPUT_INTERVAL || !game.room.connection.isOpen) return;
     sinceSend.current = 0;
@@ -727,13 +775,13 @@ function Controls({ game }: { game: Game }) {
     const pressed = game.trigger.held || game.trigger.tapped, fire = pressed && !game.fists;
     game.trigger.tapped = false;
     if (pressed && game.fists) game.strike();
-    const target = fire ? crosshairTarget(game, camera, v.free) : undefined;
+    const target = fire ? crosshairTarget(game, camera, view.current.free) : undefined;
     game.room.send("input", {
       mx: x, mz: z, yaw: game.yaw, pitch: game.pitch, jump: game.keys.has("Space") || game.touch.jump,
       sprint: game.keys.has("ShiftLeft") || game.touch.sprint, crouch: game.keys.has("KeyC") || game.touch.crouch, fire,
       aim: target && { x: target.x - me.x, y: target.y - eye, z: target.z - me.z },
     });
-  });
+  };
   return null;
 }
 

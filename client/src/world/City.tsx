@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { assets, type PropName } from "../assets";
 import { Assembly, releaseKit, twoDetails, type Detail } from "./kit";
-import { cityMaterial, mainStreet, onMainStreet } from "./mainStreet";
+import { cityMaterial, mainStreet, noiseMap, onMainStreet } from "./mainStreet";
 import { Builder, random, type MaterialName, type Random } from "./builder";
 
 type P3 = [number, number, number];
@@ -48,8 +48,9 @@ function createCity() {
   });
   scatter(litter, random(2024));
   outskirts(put, structures, random(99));
+  overgrow(put, random(4242));
   dressStreet(put);
-  group.add(mainStreet(), wires(), b.build(cityMaterial), litter.build(false), ...structures, ...signs.map(sign), ...instances(props));
+  group.add(mainStreet(), wires(), b.build(cityMaterial), litter.build(false), cracks(random(818)), ...structures, ...signs.map(sign), ...instances(props));
   group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
   return group;
 }
@@ -92,11 +93,11 @@ function streets(b: Builder, r: Random, put: (n: PropName, p: Placement) => void
   for (const at of [-28, 0, 28]) for (let d = -57; d < 57; d += 5) for (const [x, z, along] of [[at + 5, d, 1], [d, at + 21, 0]] as const) {
     if (!free(x, z, 2.6) || r() < 0.16) continue;
     const w = along ? 0.14 : 2.3, l = along ? 2.3 : 0.14, k = r.range(0.28, 0.6);
-    b.quad("paint", [x - w / 2, 0.008, z + l / 2], [x + w / 2, 0.008, z + l / 2], [x + w / 2, 0.008, z - l / 2], [x - w / 2, 0.008, z - l / 2], [k, k * r.range(0.5, 1), k, k * r.range(0.5, 1)], [0.8, 0.78, 0.7]);
+    b.quad("paint", [x - w / 2, 0.004, z + l / 2], [x + w / 2, 0.004, z + l / 2], [x + w / 2, 0.004, z - l / 2], [x - w / 2, 0.004, z - l / 2], [k, k * r.range(0.5, 1), k, k * r.range(0.5, 1)], [0.8, 0.78, 0.7]);
   }
   for (const [x, z] of [[5, -24], [5, 8], [33, 26], [-23, 26], [-23, -28]] as const) for (let i = -3; i <= 3; i++) {
     if (!free(x + i * 0.95, z, 1.4)) continue;
-    b.quad("paint", [x + i * 0.95 - 0.24, 0.008, z + 1.4], [x + i * 0.95 + 0.24, 0.008, z + 1.4], [x + i * 0.95 + 0.24, 0.008, z - 1.4], [x + i * 0.95 - 0.24, 0.008, z - 1.4], [0.5, r.range(0.25, 0.6), 0.5, r.range(0.25, 0.6)], [0.8, 0.79, 0.74]);
+    b.quad("paint", [x + i * 0.95 - 0.24, 0.004, z + 1.4], [x + i * 0.95 + 0.24, 0.004, z + 1.4], [x + i * 0.95 + 0.24, 0.004, z - 1.4], [x + i * 0.95 - 0.24, 0.004, z - 1.4], [0.5, r.range(0.25, 0.6), 0.5, r.range(0.25, 0.6)], [0.8, 0.79, 0.74]);
   }
   for (const [x, z] of [[-6.4, -26.4], [20.4, -21.6], [4, 2], [-20, 6], [30, 22], [6, 30], [-36, 26], [36, -12], [-28, -12], [-6, 46], [16, -46], [46, 12]] as const) if (free(x, z, 0.5)) put("manhole", { x, z, y: -0.062, yaw: x });
   for (let i = 0; i < 90; i++) {
@@ -127,6 +128,76 @@ function scatter(a: Assembly, r: Random) {
     if (OBSTACLES.some((o) => Math.abs(x - o.x) < o.w / 2 + 0.2 && Math.abs(z - o.z) < o.d / 2 + 0.2)) continue;
     a.add(`chunk_${i % 4}`, place(x, s * 0.2, z, r.range(0, 6), s), "near");
   }
+}
+
+/** What months without anyone sweeping leave behind: weeds along every edge, and rubbish blown against it. Nothing here is taller than a knee. */
+function overgrow(put: (n: PropName, p: Placement) => void, r: Random) {
+  const inside = (x: number, z: number, gap: number) => OBSTACLES.some((o) => Math.abs(x - o.x) < o.w / 2 + gap && Math.abs(z - o.z) < o.d / 2 + gap), limit = ARENA_HALF - 0.35;
+  const sow = (x: number, z: number, thick: number) => {
+    if (Math.abs(x) > limit || Math.abs(z) > limit || inside(x, z, 0.05)) return;
+    const what = r();
+    if (what < 0.86) for (let i = 0; i < 2 + Math.floor(r() * thick * 2); i++) {
+      const gx = x + r.range(-0.4, 0.4), gz = z + r.range(-0.4, 0.4);
+      if (!inside(gx, gz, 0.03)) put(r.pick(["grass_a", "grass_b", "grass_c"]), { x: gx, y: -0.02, z: gz, yaw: r.range(0, 6), scale: r.range(0.8, 1.75) });
+    } else put("shrub", { x, y: -0.02, z, yaw: r.range(0, 6), scale: r.range(0.45, 0.8) });
+  };
+  const edge = (o: { x: number; z: number; w: number; d: number }, gap: number, every: number, thick: number) => {
+    for (const [len, along] of [[o.w, true], [o.d, false]] as const) for (const s of [-1, 1]) for (let t = -len / 2 - gap; t < len / 2 + gap; t += every * r.range(0.5, 1.6))
+      if (r() < 0.62) sow(o.x + (along ? t : s * (o.w / 2 + gap)), o.z + (along ? s * (o.d / 2 + gap) : t), thick);
+  };
+  for (const o of OBSTACLES) {
+    if (isBuilding(o)) { if (!isTerrace(o)) edge(o, 2.32, 1.5, 3); }
+    else if (o.kind !== "pole") edge(o, 0.14, 0.9, isWall(o) ? 4 : 2);
+  }
+  // Along the quarantine wall, and through cracks out in the open
+  for (let t = -limit; t < limit; t += 1.1) for (const s of [-1, 1]) for (const across of [true, false]) if (r() < 0.6) { const n = s * (limit - r() ** 2 * 1.4); sow(across ? n : t, across ? t : n, 4); }
+  for (let i = 0; i < 90; i++) { const x = r.range(-57, 57), z = r.range(-57, 57); if (!onMainStreet(x, z)) for (let k = 0; k < 4; k++) sow(x + r.range(-0.9, 0.9), z + r.range(-0.9, 0.9), 2); }
+  // Rubbish gathers against walls and cover.
+  const near = OBSTACLES.filter((o) => o.kind !== "pole" && !isTerrace(o));
+  for (let i = 0; i < 95; i++) {
+    const o = r.pick(near), side = r() < 0.5, s = r() < 0.5 ? -1 : 1, gap = isBuilding(o) ? 0.4 : 0.45;
+    const x = o.x + (side ? s * (o.w / 2 + gap) : r.range(-0.5, 0.5) * o.w), z = o.z + (side ? r.range(-0.5, 0.5) * o.d : s * (o.d / 2 + gap));
+    if (inside(x, z, 0.2) || Math.abs(x) > limit - 0.5 || Math.abs(z) > limit - 0.5) continue;
+    const what = r(), yaw = r.range(0, 6);
+    if (what < 0.45) put("branch", { x, y: 0, z, yaw, scale: r.range(0.55, 1) });
+    else if (what < 0.72) put("cardboard", { x, y: 0, z, yaw, scale: [r.range(0.7, 1), r.range(0.25, 0.75), r.range(0.7, 1)] });
+    else if (what < 0.86) put("wheel_rim", { x, y: 0.16, z, yaw, scale: 1, tilt: -Math.PI / 2 });
+    else put("trashbag", { x, y: 0, z, yaw, scale: r.range(0.6, 0.85) });
+  }
+}
+
+/** Broken stretches of road: photographed cracks laid over the tarmac. */
+function cracks(r: Random): THREE.Mesh {
+  const pos: number[] = [], uv: number[] = [], index: number[] = [];
+  for (let i = 0, n = 0; i < 150 && n < 64; i++) {
+    const x = r.range(-55, 55), z = r.range(-55, 55), w = r.range(1.3, 2.7), a = r.range(0, 6.3), c = Math.cos(a) * w, s = Math.sin(a) * w;
+    // Pavements lie higher than the road, and would cut a crack in half.
+    if (OBSTACLES.some((o) => { const gap = w * 1.3 + (isBuilding(o) ? 2.2 : 0); return Math.abs(x - o.x) < o.w / 2 + gap && Math.abs(z - o.z) < o.d / 2 + gap; })) continue;
+    for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { pos.push(x + u * c + v * s, 0.006 + (n % 5) * 0.0004, z - u * s + v * c); uv.push((u + 1) / 2, (v + 1) / 2); }
+    index.push(n * 4, n * 4 + 1, n * 4 + 2, n * 4, n * 4 + 2, n * 4 + 3);
+    n++;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  const m = new THREE.MeshStandardMaterial({ map: assets().roadDamage, color: "#8d8378", roughness: 0.95, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  // The photograph is of a square cut out of a road, so its outline is broken up here. `vMapUv` runs from 0 to 1 over the patch.
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRoad;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoad=position.xz;");
+    s.uniforms.noiseMap = { value: noiseMap };
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRoad;uniform sampler2D noiseMap;").replace("#include <map_fragment>", `#include <map_fragment>
+      {float n=texture2D(noiseMap,vRoad*.9/32.).g*.8+texture2D(noiseMap,vRoad*4./32.).g*.35;diffuseColor.a*=smoothstep(.02,.10,n-.28-length(vMapUv-.5)*1.05);
+      diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.333))),diffuseColor.rgb,.45);}`);
+  };
+  // Only the colour is mixed: the picture's alpha marks water for the pass that follows.
+  m.blending = THREE.CustomBlending;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  const mesh = new THREE.Mesh(g, m);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 const place = (x: number, y: number, z: number, yaw = 0, scale = 1) => new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(scale, scale, scale)).setPosition(x, y, z);
@@ -347,6 +418,9 @@ function instances(props: Placements): THREE.Object3D[] {
     const scene = assets().props[name].scene, parts: THREE.Mesh[] = [];
     scene.updateMatrixWorld(true);
     scene.traverse((o) => { if (o instanceof THREE.Mesh && !SPARE.test((o.material as THREE.Material).name)) parts.push(o); });
+    // Smaller versions of the pictures blur thin leaves away, so the limit for cutting them out is low.
+    for (const o of parts) if ((o.material as THREE.Material).alphaTest > 0) (o.material as THREE.Material).alphaTest = 0.2;
+    if (name === "cardboard") for (const o of parts) (o.material as THREE.MeshStandardMaterial).color.set("#7d6c55"); // months of rain
     const triangles = parts.reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0), districts = new Map<string, Placement[]>();
     for (const p of all) {
       const key = triangles * all.length > 20000 ? `${Math.floor(p.x / 24)},${Math.floor(p.z / 24)}` : "";
@@ -359,7 +433,7 @@ function instances(props: Placements): THREE.Object3D[] {
         place.compose(new THREE.Vector3(p.x, p.y ?? 0, p.z), q.setFromEuler(e.set(p.tilt ?? 0, p.yaw ?? 0, 0, "YXZ")), typeof s === "number" ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
         mesh.setMatrixAt(i, place.multiply(o.matrixWorld));
       });
-      mesh.castShadow = !/exterior_aircon|manhole|trashbag|blast_wall/.test(name);
+      mesh.castShadow = !/exterior_aircon|manhole|trashbag|blast_wall|grass|branch|wheel_rim/.test(name);
       mesh.receiveShadow = true;
       mesh.userData.shared = true;
       mesh.computeBoundingSphere();

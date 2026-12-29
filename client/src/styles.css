@@ -113,6 +113,7 @@ kbd { font: 700 14px/1 inherit; font-family: inherit; border: 1px solid #8d918b;
 .pad.jump { right: calc(24px + var(--r)); bottom: calc(208px + var(--b)); }
 .pad.aim { right: calc(176px + var(--r)); bottom: calc(112px + var(--b)); }
 .pad.shards { right: calc(250px + var(--r)); bottom: calc(116px + var(--b)); }
+.pad.view { right: calc(96px + var(--r)); bottom: calc(190px + var(--b)); width: 56px; height: 56px; }
 .pad.open { right: calc(222px + var(--r)); bottom: calc(30px + var(--b)); width: 76px; height: 76px; background: #d9f0ff; color: #06202c; font-size: 17px; }
 .on-touch .loadout, .on-touch .help { display: none; }
 .on-touch .vitals { bottom: auto; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); width: 190px; gap: 3px; padding: 6px 8px; }

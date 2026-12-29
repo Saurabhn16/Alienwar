@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ARENA_HALF, OBSTACLES } from "@last16/shared";
 import { assets, type SurfaceName } from "../assets";
 import { material, random, TILE, type MaterialName } from "./builder";
 
@@ -11,7 +12,7 @@ float n2(vec2 p){return texture2D(noiseMap,p/32.).r;}
 float f2(vec2 p){return texture2D(noiseMap,p/32.).g;}`;
 
 /** Smooth noise (red) and three octaves of it (green), repeating every 32 units. Looking it up is far cheaper than working it out per pixel. */
-const noiseMap = (() => {
+export const noiseMap = (() => {
   const size = 512, cells = 32, r = random(77), data = new Uint16Array(size * size * 2), half = THREE.DataUtils.toHalfFloat;
   const lattice = (n: number) => {
     const v = Float32Array.from({ length: n * n }, () => r()), at = (x: number, y: number) => v[(y % n) * n + (x % n)];
@@ -35,21 +36,49 @@ const noiseMap = (() => {
   return t;
 })();
 
+/** What the ground is like at each place in the arena. Red: grit swept up against walls and cover. Green: how much sky it sees. Blue: ruts worn by traffic. */
+const groundMap = (() => {
+  const size = 768, span = ARENA_HALF * 2 + 8, data = new Uint8Array(size * size * 4);
+  const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0, k = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = ((i + 0.5) / size - 0.5) * span, z = ((j + 0.5) / size - 0.5) * span;
+    let grit = smooth(2.2, 0, ARENA_HALF - Math.max(Math.abs(x), Math.abs(z))), sky = 1 - 0.5 * smooth(3, 0, ARENA_HALF - Math.max(Math.abs(x), Math.abs(z)));
+    for (const o of OBSTACLES) {
+      const d = Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2)), tall = Math.min(1, o.h / 3);
+      if (d > 5) continue;
+      // Houses have a pavement around them, so the grit lies along its kerb.
+      grit = Math.max(grit, o.h >= 6 && !o.kind ? smooth(1.5, 0, Math.abs(d - 2.3)) : smooth(1.3, 0, d) * (0.5 + 0.5 * tall));
+      sky *= 1 - (0.3 + 0.35 * tall) * Math.exp(-d / (0.25 + tall * 0.9));
+    }
+    let rut = 0;
+    for (const at of [-28, 0, 28]) for (const lane of [2.6, 7.4]) for (const wheel of [-0.85, 0.85]) rut = Math.max(rut, smooth(0.55, 0.1, Math.abs(x - at - lane - wheel)), smooth(0.55, 0.1, Math.abs(z - at - 16 - lane - wheel)));
+    data[k++] = grit * 255; data[k++] = sky * 255; data[k++] = rut * 255; data[k++] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return Object.assign(t, { userData: { span } });
+})();
+/** Phones draw without the pass that reads the mark for water, and would show the page through it. */
+const MARK_WATER = !matchMedia("(pointer: coarse)").matches;
+
 /** Adds weathering that depends on where in the street a point is. `colour` and `rough` are GLSL statements. */
 function weather<T extends THREE.MeshStandardMaterial>(m: T, key: string, colour: string, rough = ""): T {
   const wet = key.startsWith("ground");
   m.onBeforeCompile = (s) => {
     s.uniforms.noiseMap = { value: noiseMap };
+    if (wet) Object.assign(s.uniforms, { groundMap: { value: groundMap }, gritMap: { value: assets().surfaces.rubble.map } });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlace;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace=(modelMatrix*vec4(position,1.)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${NOISE}`)
       .replace("#include <map_fragment>", `#include <map_fragment>\n{${colour}}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n{${rough}}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${wet ? "normal=normalize(mix(normal,nonPerturbedNormal,wetAt()*.96));" : ""}`);
-    if (wet) s.fragmentShader = s.fragmentShader.replace("void main() {", `float puddle=-1.,wetness;
+    if (wet) s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform sampler2D groundMap,gritMap;vec3 groundAt(){return texture2D(groundMap,vPlace.xz/${groundMap.userData.span.toFixed(1)}+.5).rgb;}
+float puddle=-1.,wetness;
 /* Asked for by three parts of the shader, worked out once. */
-float wetAt(){if(puddle>=0.)return wetness;puddle=f2(vPlace.xz*.33+4.);float n=puddle,k=${m.aoMap ? "texture2D(aoMap,vAoMapUv).r" : "1."};wetness=smoothstep(.655,.685,n)*smoothstep(.3,.6,k);return wetness;}\nvoid main() {`);
+float wetAt(){if(puddle>=0.)return wetness;puddle=f2(vPlace.xz*.33+4.);float n=puddle,k=${m.aoMap ? "texture2D(aoMap,vAoMapUv).r" : "1."};wetness=smoothstep(.672,.70,n)*smoothstep(.3,.6,k)*(1.-smoothstep(.3,.7,groundAt().r));return wetness;}\nvoid main() {`).replace("#include <opaque_fragment>", `#include <opaque_fragment>\n${MARK_WATER ? "gl_FragColor.a=1.-wetAt();" : ""}`);
   };
-  m.customProgramCacheKey = () => `street-${key}`;
+  m.customProgramCacheKey = () => `street-${key}-${rough.length}-${colour.length}`;
   return m;
 }
 
@@ -64,6 +93,9 @@ const grime = (baked: boolean) => `float k=${baked ? "texture2D(aoMap,vAoMapUv).
 float dirt=clamp((1.-k)*.95+smoothstep(.5,.9,s)*.42+smoothstep(.48,.75,b)*.34+(1.-smoothstep(0.,1.5,vPlace.y+b))*.4,0.,1.);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.333))),.22);diffuseColor.rgb*=mix(vec3(1.),vec3(.27,.25,.225),dirt);`;
 
+/** White paint on frames and doors has yellowed, and is what catches the eye most if it has not. */
+const DULL = `diffuseColor.rgb*=vec3(.62,.58,.51);`;
+
 const flat = (color: string, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
 function dress(source: THREE.MeshStandardMaterial): THREE.Material {
@@ -75,7 +107,7 @@ function dress(source: THREE.MeshStandardMaterial): THREE.Material {
   if (/glass/.test(name)) return weather(Object.assign(flat("#1b2123", 0.08, 0.2), { envMapIntensity: 1.6 }), "glass", "float d=f2(vPlace.xy*1.3+vPlace.z);diffuseColor.rgb+=vec3(.13,.125,.11)*smoothstep(.35,.8,d);", "roughnessFactor=mix(.06,.75,smoothstep(.45,.8,f2(vPlace.xy*1.3+vPlace.z)));");
   const m = name.startsWith("surf:") ? (material(name.slice(5) as SurfaceName) as THREE.MeshStandardMaterial) : source.clone();
   m.vertexColors = false;
-  if (!/plaster|_brick$|brick_wall|trim|garage|surf:/.test(name)) return weather(m, "frame", grime(false));
+  if (!/plaster|_brick$|brick_wall|trim|garage|surf:/.test(name)) return weather(m, "frame", grime(false) + DULL);
   // Broken pieces are too small for the baked map, which would only blacken them.
   if (/rubble|brick_wall|concrete_wall/.test(name)) {
     m.flatShading = true;
@@ -110,14 +142,23 @@ function tarmac(m: THREE.MeshStandardMaterial, key: string) {
   return weather(m, key,
     `float k=${m.aoMap ? "texture2D(aoMap,vAoMapUv).r" : "1."},p=f2(vPlace.xz*.21),q=f2(vPlace.xz*1.1+9.),w=wetAt();
      diffuseColor.rgb*=mix(.62,1.06,p)*mix(.55,1.,smoothstep(.1,.8,k));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.9,.8,.66)+vec3(.018,.014,.008),smoothstep(.5,.75,q)*.8);
-     float damp=smoothstep(.56,.67,puddle);diffuseColor.rgb*=1.-.42*damp;diffuseColor.rgb*=1.-.45*w;`,
-    "float w=wetAt();roughnessFactor=mix(roughnessFactor*mix(1.,.72,smoothstep(.56,.67,puddle)),.045,w);");
+     vec3 g=groundAt();float ragged=f2(vPlace.xz*1.7+2.),fine=n2(vPlace.xz*13.);
+     diffuseColor.rgb*=mix(1.,.80,g.b*smoothstep(.25,.7,p+q*.3));
+     // Oil under where cars stood and dripped
+     diffuseColor.rgb*=1.-.5*smoothstep(.70,.80,f2(vPlace.xz*.62+17.))*smoothstep(.3,.6,ragged);
+     float grit=smoothstep(.42,.74,g.r*.75+ragged*.42+fine*.12)+.55*smoothstep(.66,.80,f2(vPlace.xz*.47+23.)+fine*.05);
+     diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(gritMap,vPlace.xz/2.2).rgb*vec3(.60,.53,.43)*mix(.6,1.15,fine),clamp(grit,0.,1.)*.86*(1.-w));
+     diffuseColor.rgb*=${m.aoMap ? "1." : "mix(.55,1.,g.g)"};
+     float damp=smoothstep(.57,.685,puddle)*(1.-clamp(grit,0.,1.)*.6);diffuseColor.rgb*=1.-.55*damp;diffuseColor.rgb*=1.-.6*w;`,
+    "float w=wetAt();roughnessFactor=mix(roughnessFactor*mix(1.,.72,smoothstep(.57,.685,puddle)),.05,w);");
 }
 
 /** The city outside the main street: the same weathering, without baked shadows. */
 export function cityMaterial(name: MaterialName): THREE.Material {
   const m = material(name) as THREE.MeshStandardMaterial;
   if (name === "asphalt_02") return tarmac(m, "ground-open");
+  // Traffic has worn the lines down to the stones, and dust has dulled what is left.
+  if (name === "paint") return weather(Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), "paint", "float worn=f2(vPlace.xz*.8+5.)*.5+f2(vPlace.xz*9.)*.55;if(worn>.56)discard;diffuseColor.rgb*=mix(.62,.36,smoothstep(.40,.56,worn));");
   return m.map ? weather(m, "open", grime(false)) : m;
 }
 
@@ -131,7 +172,7 @@ export function kitMaterial(name: string): THREE.Material {
   if (!source) throw new Error(`the street has no material ${name}`);
   const m = source.clone();
   m.vertexColors = true;
-  if (!/plaster/.test(name)) return weather(m, "kit", grime(false));
+  if (!/plaster/.test(name)) return weather(m, "kit", grime(false) + (/objects|window|door/.test(name) ? DULL : ""));
   // The kit only comes in terracotta; keep its light and shade, and let the paint wear off in patches.
   return weather(m, "kit-plaster", `diffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.3,.55,.15))*2.1)*mix(vec3(1.),vec3(.72,.74,.78),smoothstep(.60,.66,f2(vec2(vPlace.x+vPlace.z,vPlace.y)*.42+31.)+n2(vec2(vPlace.x+vPlace.z,vPlace.y)*9.)*.05));` + grime(false));
 }

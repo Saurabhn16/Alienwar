@@ -27,7 +27,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Street props, surface textures and sky: Poly Haven (https://polyhaven.com), CC0 1.0, public domain.
+Street props, plants, surface textures and sky: Poly Haven (https://polyhaven.com), CC0 1.0, public domain.
+Broken road: ambientCG (https://ambientcg.com), CC0 1.0, public domain.
 City buildings: "Modular Urban Apartments Facade" and "Modular Factory Facade" by James Ray Cock, Poly Haven, CC0 1.0.
 Changed: assembled into terraces, damaged, simplified, repainted, compressed, and shaded with a baked shadow map.
 
