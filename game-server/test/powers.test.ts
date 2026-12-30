@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GHOSTFREAK, DIAMONDHEAD, XLR8 } from "../src/systems/alien/AlienBalanceConfig";
+import { CRYSTALON_LANCE, GHOSTFREAK, DIAMONDHEAD, XLR8 } from "../src/systems/alien/AlienBalanceConfig";
 import { AlienCounterplayService } from "../src/systems/alien/AlienCounterplayService";
 import { BLASTER } from "../src/systems/combat/CombatConfig";
 import { createWorld, IDLE, TICK } from "./world";
@@ -25,9 +25,9 @@ test("A4 Ghostfreak: fades after the windup, never fully, for the configured tim
   }
 });
 
-test("Ghostfreak: firing, sprinting, being hit and dying each end the cloak; walking does not", () => {
+test("Ghostfreak: striking, sprinting, being hit and dying each end the cloak; walking does not", () => {
   const breakers: Record<string, (w: ReturnType<typeof createWorld>, a: any) => void> = {
-    firing: (w, a) => w.combat.fire(a, { x: 1, y: 0, z: 0 }),
+    striking: (w, a) => w.strike(a),
     sprinting: (w, a) => w.run(TICK, new Map([[a, { ...IDLE, mx: 1, sprint: true }]])),
     hit: (w, a) => w.combat.damage(a, 1),
     dying: (w, a) => w.combat.damage(a, 1_000),
@@ -123,8 +123,9 @@ test("Diamondhead: the wall stops shots from both sides, can be flanked, and bre
   w.run(450);
   const [wall] = w.state.barriers.values();
   shoot(enemy, { x: -1, y: 0, z: 0 });
-  shoot(a, { x: 1, y: 0, z: 0 });
-  assert.equal(wall.health, 150 - 2 * BLASTER.damage);
+  shoot(a, { x: 1, y: 0, z: 0 }); // his own lance does not pass either
+  w.run(100);
+  assert.equal(wall.health, 150 - BLASTER.damage - CRYSTALON_LANCE.damage);
   assert.deepEqual([a.own.shield, enemy.own.shield], [50, 50]);
   enemy.avatar.x = 5;
   enemy.avatar.z = 26;

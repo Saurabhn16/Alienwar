@@ -4,15 +4,15 @@ import { ShardSchema, type MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
 import { parseAbilityUse } from "../alien/AlienAbilityService";
-import { BASALTOR_SHARDS } from "../alien/AlienBalanceConfig";
+import { BASALTOR_SHARDS, CRYSTALON_LANCE, VELOCYTE_BLADE } from "../alien/AlienBalanceConfig";
 import { RequestMemory } from "../alien/RequestMemory";
 import type { CombatService } from "./CombatService";
 import { trace } from "./flight";
 
 interface Volley { aim: Vec3; count: number; endsAt: number }
-interface Shard { schema: ShardSchema; thrower: Actor; at: Vec3; left: number }
+interface Shard { schema: ShardSchema; thrower: Actor; at: Vec3; left: number; damage: number }
 
-/** Basaltor's second attack: a flat fan of crystal shards on a cooldown of its own. */
+/** Crystalon's crystals in flight: single heavy lances in place of shots, and a flat fan of shards on a cooldown of its own. Velocyte's blade of air flies the same way. */
 export class ShardService {
   private readonly volleys = new Map<Actor, Volley>();
   private readonly shards = new Map<string, Shard>();
@@ -31,13 +31,15 @@ export class ShardService {
   private begin(actor: Actor, aim: Vec3): RejectCode | null {
     const now = this.world.now(), { avatar } = actor;
     if (!actor.alive) return "NOT_ALIVE";
-    if (actor.powerId !== "DIAMONDHEAD") return "NO_CORE";
+    const blade = actor.powerId === "XLR8";
+    if (!blade && actor.powerId !== "DIAMONDHEAD") return "NO_CORE";
     if (avatar.windupEndsAt > 0 || avatar.channelEndsAt > 0 || avatar.revealEndsAt > now) return "BUSY";
     if (actor.own.shardsReadyAt > now) return "ON_COOLDOWN";
-    const endsAt = now + BASALTOR_SHARDS.windupMs;
+    const endsAt = now + (blade ? VELOCYTE_BLADE : BASALTOR_SHARDS).windupMs;
     // Fixed now, so levelling up mid-throw changes nothing.
-    this.volleys.set(actor, { aim, count: BASALTOR_SHARDS.count[actor.level], endsAt });
+    this.volleys.set(actor, { aim, count: blade ? 1 : BASALTOR_SHARDS.count[actor.level], endsAt });
     avatar.windupEndsAt = endsAt;
+    sendNearby(this.world, actor.position, "combat:heave", { avatarId: actor.avatarId, position: actor.position });
     return null;
   }
 
@@ -53,21 +55,33 @@ export class ShardService {
 
   tick(dtMs: number): void {
     const now = this.world.now();
-    for (const [id, shard] of this.shards) this.fly(id, shard, (BASALTOR_SHARDS.speed * dtMs) / 1000);
+    for (const [id, shard] of this.shards) this.fly(id, shard, (shard.schema.speed * dtMs) / 1000);
     for (const [actor, volley] of this.volleys) if (now >= volley.endsAt) this.launch(actor, volley, now);
   }
 
   private launch(actor: Actor, { aim, count }: Volley, now: number) {
     this.stop(actor);
-    actor.own.shardsReadyAt = now + BASALTOR_SHARDS.cooldownMs;
+    const kind = actor.powerId === "XLR8" ? VELOCYTE_BLADE : BASALTOR_SHARDS;
+    actor.own.shardsReadyAt = now + kind.cooldownMs;
     this.combat.enterCombat(actor, now);
     for (let i = 0; i < count; i++) {
       const turn = ((i - (count - 1) / 2) * BASALTOR_SHARDS.fanDeg * Math.PI) / 180, sin = Math.sin(turn), cos = Math.cos(turn);
-      const dir = { x: aim.x * cos + aim.z * sin, y: aim.y, z: aim.z * cos - aim.x * sin }, at = actor.eye, id = randomUUID();
-      const schema = Object.assign(new ShardSchema(), { x: at.x, y: at.y, z: at.z, dx: dir.x, dy: dir.y, dz: dir.z, firedAt: now });
-      this.shards.set(id, { schema, thrower: actor, at, left: BASALTOR_SHARDS.range });
-      this.state.shards.set(id, schema);
+      const dir = { x: aim.x * cos + aim.z * sin, y: aim.y, z: aim.z * cos - aim.x * sin };
+      this.send(actor, dir, kind);
     }
+  }
+
+  /** One lance. Rate and supply are checked by the caller, in the same way as for the gun. */
+  throwLance(actor: Actor, dir: Vec3): void {
+    this.send(actor, dir, CRYSTALON_LANCE);
+    sendNearby(this.world, actor.position, "combat:throw", { avatarId: actor.avatarId, position: actor.eye });
+  }
+
+  private send(thrower: Actor, dir: Vec3, { speed, range, damage }: { speed: number; range: number; damage: number }) {
+    const at = thrower.eye, id = randomUUID();
+    const schema = Object.assign(new ShardSchema(), { x: at.x, y: at.y, z: at.z, dx: dir.x, dy: dir.y, dz: dir.z, firedAt: this.world.now(), speed });
+    this.shards.set(id, { schema, thrower, at, left: range, damage });
+    this.state.shards.set(id, schema);
   }
 
   private fly(id: string, shard: Shard, distance: number) {
@@ -81,9 +95,9 @@ export class ShardService {
     this.shards.delete(id);
     this.state.shards.delete(id);
     sendNearby(this.world, at, "combat:shard", { avatarId: thrower.avatarId, position: { ...at }, victimId: victim?.avatarId ?? "" });
-    if (barrierId) this.combat.damageBarrier(barrierId, BASALTOR_SHARDS.damage);
+    if (barrierId) this.combat.damageBarrier(barrierId, shard.damage);
     if (!victim) return;
     thrower.lastHitAt = this.world.now();
-    this.combat.damage(victim, BASALTOR_SHARDS.damage);
+    this.combat.damage(victim, shard.damage);
   }
 }

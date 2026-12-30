@@ -22,12 +22,13 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
   const elapsed = Math.max(0, Math.floor((now - game.room.state.roundStartedAt) / 1000));
   const reveal = game.reveals.get(game.avatarId);
   const box = game.nearbyBox();
-  const opening = me.channelEndsAt > now;
+  const opening = me.channelEndsAt > now, { rounds } = game;
 
   const hurt = Math.max(0, 1 - (performance.now() / 1000 - (game.hurtAt.get(game.avatarId) ?? -9)) / 0.6);
 
   return (
     <div className={touch ? "hud on-touch" : "hud"}>
+      <div className={`veil ${game.me?.phasing ? "on" : ""}`} />
       {hurt > 0 && <div className="wound" style={{ opacity: hurt }} />}
       {touch && <TouchControls game={game} />}
       <div className="top">
@@ -53,13 +54,19 @@ export function Hud({ game, onPlayAgain }: { game: Game; onPlayAgain: () => void
       {me.slowedUntil > now && <div className="slowed">Slowed</div>}
       <div className="loadout">
         <Ability game={game} revealing={!!reveal} />
-        <div className="ammo">
-          <div><b className={own.ammo <= 5 && !me.reloading ? "low" : ""}>{own.ammo}</b><span>/ 24</span></div>
+        {game.fists ? (
+          <div className="ammo">
+            <div><b>{game.fists.count}</b><span>{game.fists.name}</span></div>
+            <div className="bar"><i style={{ width: `${100 - Math.max(0, Math.min(1, (own.meleeReadyAt - now) / game.fists.intervalMs)) * 100}%` }} /></div>
+            <span>Click to strike</span>
+          </div>
+        ) : <div className="ammo">
+          <div><b className={own.ammo <= 5 && !me.reloading ? "low" : ""}>{rounds.left}</b><span>/ {rounds.most}</span></div>
           <div className="bar"><i style={{ width: `${own.reloadEndsAt > 0 ? 100 - Math.max(0, own.reloadEndsAt - now) / 18 : (100 * own.ammo) / 24}%` }} /></div>
-          <span>{own.reloadEndsAt > 0 ? "Reloading" : "Carbine"}</span>
-        </div>
+          <span>{own.reloadEndsAt > 0 ? rounds.refill : rounds.name}</span>
+        </div>}
       </div>
-      <div className="help">WASD move · Shift sprint · Space jump · C crouch · click fire · right click aim · R reload · Q alien power · E open · Esc frees the mouse</div>
+      <div className="help">WASD move · Shift sprint · Space jump · C crouch · click fire · right click aim · V first or third person · R reload · Q alien power · F second attack · E open · Esc frees the mouse</div>
       {game.debug && <Debug game={game} />}
     </div>
   );
@@ -79,10 +86,12 @@ function Meter({ label, value, max, color, parts }: { label: string; value: numb
 
 /** One emblem per creature, drawn from its silhouette. */
 const EMBLEMS: Record<AlienPowerId, string> = {
-  FEEDBACK: "M12 21c-5 0-8-2-8-5s3-5 8-5 8 2 8 5-3 5-8 5ZM12 9V2M7.5 9.5 5 3.5M16.5 9.5 19 3.5M4 12 1 7.5M20 12l3-4.5M8.5 16h.01M15.5 16h.01",
+  FEEDBACK: "M13.5 2 6 13h5l-2 9 9-12.5h-5.5ZM3.5 6.5v6M20.5 11.5v6M1.5 8.5v2M22.5 13.5v2",
+  CANNONBOLT: "M4 15a8 8 0 0 1 16 0ZM4 15l-1.5 2.5h19L20 15M9 15l1.5-4h3l1.5 4M10.5 11 8.5 8.2M13.5 11l2-2.8M12 7V4.5M6.2 9.2 4.4 7.4M17.8 9.2l1.8-1.8",
+  VORAX: "M8 7 5 1.5 10 5M16 7l3-5.5L14 5M8 7h8l1.5 4L15 16l-3 1.5L9 16l-2.500-5ZM10 11l1 .8M14 11l-1 .8M5 10 1.500 12 2.500 17M19 10l3.500 2-1 5M6.500 15 4 18l1.500 4M17.500 15l2.500 3-1.500 4",
   GHOSTFREAK: "M1.5 8C6 3 18 3 22.5 8c-3 .5-5 1-6 2.5L15 18l-3 4-3-4-1.5-7.5C6.5 9 4.5 8.5 1.5 8ZM10 12v.01M14 12v.01M10.5 15v.01M13.5 15v.01",
   TOLLGAR: "M9 10c-1-5-8-5-7.5.5C2 14 7 14 7 11M15 10c1-5 8-5 7.5.5C22 14 17 14 17 11M8.5 8.5h7L14.5 18 12 21.5 9.5 18ZM10.5 13h.01M13.5 13h.01",
-  KILNBACK: "M3 21c0-6 3.5-9 9-9s9 3 9 9ZM8 17h8M9 19h6M6 12V8h3v3.5M10.5 11.5V6h3v5.5M15 11.5V8h3v4M12 3.5c-1-1 .5-1.5 0-2.5",
+  KILNBACK: "M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2.5-7 1.5 1 2 2 2 3.5C12 8.5 12.5 5 12 2ZM10 15l2-2 2 2-2 3Z",
   XLR8: "M22 12.5 14 17l-6-1.5L6 11l5-3 5 1.5ZM8 9.5 1.5 3.5M10.5 8 5.5 1.5M7 15.5 2.5 21M15 12h.01",
   DIAMONDHEAD: "M12 2.5 16.5 5v5L12 12.5 7.5 10V5ZM6.5 12 11 14.5v5L6.5 22 2 19.5v-5ZM17.5 12l4.5 2.5v5L17.5 22 13 19.5v-5Z",
 };
@@ -109,8 +118,8 @@ function Ability({ game, revealing }: { game: Game; revealing: boolean }) {
   );
   const id = core.powerId as AlienPowerId, alien = ALIENS[id], color = RARITY_COLORS[alien.rarity];
   const wait = Math.ceil(Math.max(0, core.cooldownEndsAt - now) / 1000);
-  const throwWait = Math.ceil(Math.max(0, game.player!.own.shardsReadyAt - now) / 1000);
-  const winding = me.windupEndsAt > now, throwing = winding && performance.now() - game.threwAt < 700, casting = winding && !throwing, active = me.opacity < 100, ready = me.alive && core.charges > 0;
+  const { second } = game, throwWait = Math.max(0, (second?.readyAt ?? 0) - now);
+  const winding = me.windupEndsAt > now, throwing = winding && performance.now() - game.threwAt < 700, casting = winding && !throwing, active = me.opacity < 100 || me.rolling || me.raging, ready = me.alive && core.charges > 0;
   const status = !me.alive ? "Offline" : active ? "Active" : casting ? "Charging" : ready ? "Ready" : `${wait}s`;
   return (
     <div className={`ability ${ready ? "ready" : ""} ${casting || active ? "live" : ""}`} style={{ "--rarity": color } as CSSProperties}>
@@ -124,7 +133,7 @@ function Ability({ game, revealing }: { game: Game; revealing: boolean }) {
         <span className="level" aria-label={`Evolution level ${core.level} of 3`}>{[1, 2, 3].map((l) => <i key={l} className={core.level >= l ? "on" : ""} />)}Level {core.level} · {core.evolutionEnergy} energy</span>
       </div>
       <div className="use"><kbd>Q</kbd><em>{status}{core.charges > 1 && ` ×${core.charges}`}</em></div>
-      {game.canThrowShards && <div className="use"><kbd>F</kbd><em>{!me.alive ? "Offline" : throwing ? "Throwing" : throwWait > 0 ? `${throwWait}s` : "Shards"}</em></div>}
+      {second && <div className="use"><kbd>F</kbd><em>{!me.alive ? "Offline" : throwing ? second.doing : throwWait > 1_000 ? `${Math.ceil(throwWait / 1000)}s` : second.label}</em></div>}
     </div>
   );
 }

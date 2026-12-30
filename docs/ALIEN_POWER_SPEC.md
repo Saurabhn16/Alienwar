@@ -47,14 +47,14 @@ No game code existed when this was written. If the real game differs, scale the 
 | Common | 35 | 15 | 0 | FEEDBACK, GHOSTFREAK, TOLLGAR |
 | Uncommon | 28 | 25 | 10 | KILNBACK, XLR8, LODESTAR |
 | Rare | 20 | 32 | 35 | DIAMONDHEAD, GRAVATTACK |
-| Epic | 11 | 18 | 33 | BIG CHILL |
+| Epic | 11 | 18 | 33 | CANNONBOLT, BIG CHILL |
 | Legendary | 5 | 8 | 18 | CLOCKWORK |
 | Mythic | 1 | 2 | 4 | ALIEN X |
 | **Epic or better** | **17** | **28** | **55** | |
 
 With 16 standard rolls, about 15% of matches contain at least one Mythic. Duplicate powers are allowed.
 
-**MVP roster:** while only some powers are enabled, drop rarities with no enabled power and renormalise the rest by weight. With FEEDBACK, GHOSTFREAK, TOLLGAR, KILNBACK, XLR8 and DIAMONDHEAD, the Dormant weights become 35 / 28 / 20 out of 83.
+**MVP roster:** while only some powers are enabled, drop rarities with no enabled power and renormalise the rest by weight. With FEEDBACK, GHOSTFREAK, TOLLGAR, KILNBACK, XLR8, DIAMONDHEAD and CANNONBOLT, the Dormant weights become 35 / 28 / 20 / 11 out of 94.
 
 ### 3.2 Spawns
 
@@ -92,7 +92,7 @@ export type AlienRarity = "COMMON" | "UNCOMMON" | "RARE" | "EPIC" | "LEGENDARY" 
 // Names, rarity and display text live in one shared table, `ALIENS`. The full planned roster:
 export type AlienPowerId =
   | "FEEDBACK" | "GHOSTFREAK" | "TOLLGAR" | "KILNBACK" | "XLR8" | "LODESTAR"
-  | "DIAMONDHEAD" | "GRAVATTACK" | "BIG_CHILL" | "CLOCKWORK" | "ALIEN_X";
+  | "DIAMONDHEAD" | "CANNONBOLT" | "GRAVATTACK" | "BIG_CHILL" | "CLOCKWORK" | "ALIEN_X";
 export type AlienLevel = 1 | 2 | 3;
 export type BoxType = "DORMANT" | "UNSTABLE" | "SIGNAL";
 
@@ -118,9 +118,37 @@ export interface AlienPowerDefinition<P extends object = Record<string, number>>
 |---|---|---|---|---|
 | 0.8 s | 8 / 9 / 11 m | 2.5 / 3 / 3 s | – / – / 20% for 1.5 s | 35 / 33 / 32 s |
 
+- **Instead of the gun:** lightning. 24 damage every 0.26 s, at once, up to 26 m; twelve before a reload. It forgives a miss of 0.35 m and leaps up to 5 m to one more enemy for half the damage, but never to a cloaked one.
+- **Second attack (F):** a drone, up 0.4 s after the key and hanging 2.1 m high to his left. For 8 s it strikes the nearest enemy it can see within 11 m for 7 damage every 0.7 s. 45 health; anyone can shoot or strike it down. It is blind to the cloaked and falls with its owner. Cooldown 20 s.
+
+### CANNONBOLT (Epic, "Testudon", weight)
+- **Passive:** takes 15% less damage and half of any push, but moves 7% slower.
+- **Instead of the gun:** a ram with the skull. 0.26 s windup, 2.4 m, 40 damage and a 2 m shove, every 0.9 s.
+- **Active:** curls up and rolls. He cannot stop, only steer, at most 130° a second. The ball comes back off walls, throws people 4 m aside, breaks crystal walls, and lets 35% of damage through. Crouching uncurls early. Each person can be hit again after 0.9 s.
+
+| Windup | Lasts | Speed | Damage | Cooldown |
+|---|---|---|---|---|
+| 0.5 s | 3.5 / 4 / 4.5 s | 10.5 / 11 / 12 m/s | 35 / 40 / 45 | 26 / 24 / 22 s |
+
+- **Second attack (F):** a leap of about 8 m. Everyone on the ground within 3.5 m of the landing takes 30 damage and is thrown 2.5 m; jumping avoids it. Cooldown 13 s.
+
+### VORAX (Legendary, "Vorax", close combat)
+- **Passive:** takes 15% less damage and 40% less of any push.
+- **Instead of the gun (Rapid Strike):** four claws in turn. 0.15 s windup, 2.6 m, 20 damage every 0.39 s.
+- **Strike in mid-air (Ground Slam):** he hangs for 0.26 s, then comes down. Everyone on the ground within 4 m takes 28 damage and is pushed 2 m; jumping avoids it. Cooldown 7 s. Until it is ready a strike in the air is an ordinary one.
+- **Second attack (F, Grab & Throw):** 0.25 s windup, 2.9 m, 70° in front. Holds the nearest enemy for 0.85 s, walking at half speed, then hurls them about 8 m: 30 damage, and 20 more if a wall stops them. The victim drops what they were doing but can turn and shoot. Curling up, phasing or leaping cannot be grabbed. Cooldown 14 s, or 4 s after a miss.
+- **Active (Rage Mode):** he roars, then moves 15% faster, strikes 30% sooner, and lets through 20% less damage. More damage on every attack.
+
+| Windup | Lasts | Damage | Cooldown |
+|---|---|---|---|
+| 0.6 s | 7 / 8 / 9 s | +25 / 30 / 35% | 42 / 40 / 38 s |
+
 ### GHOSTFREAK (Common, stealth)
 - **Passive:** crouched footsteps are heard at 50% of normal distance.
-- **Active:** model fades to partial opacity and footsteps quieten by 60%. Firing, sprinting or taking damage ends it. Always leaves a visible shimmer.
+- **Active:** model fades to partial opacity and footsteps quieten by 60%. Striking, sprinting or taking damage ends it. Always leaves a visible shimmer.
+- **Instead of the gun:** a grasp with 3 m reach, 24 damage every 0.75 s. Half of the damage comes back as health. Out of the cloak it does double.
+- **Phase (F):** passes through a wall within 2 m, up to 13 m, if there is open ground behind it. 0.35 s windup, 10 s cooldown. He cannot be hurt inside.
+- **Float:** sinks at 1 m/s while jump is held.
 
 | Windup | Duration | Opacity | Cooldown |
 |---|---|---|---|

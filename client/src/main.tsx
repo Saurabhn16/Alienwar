@@ -22,6 +22,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(0);
+  const [ready, setReady] = useState(false);
   // Starts early, so most of the city is here by the time a name is typed.
   useEffect(() => { loadAssets(setLoaded).catch(() => {}); }, []);
 
@@ -30,6 +31,7 @@ function App() {
     unlockAudio();
     goLandscape();
     setBusy(true);
+    setReady(false);
     setError("");
     try {
       await loadAssets(setLoaded);
@@ -58,7 +60,7 @@ function App() {
 
   // Lets automated checks drive the game during development.
   if (import.meta.env.DEV) Object.assign(window, { __game: game });
-  if (game) return <><Scene game={game} /><Hud game={game} onPlayAgain={playAgain} /></>;
+  if (game) return <><Scene game={game} onReady={() => setReady(true)} />{!ready && <div className="curtain" role="status">Preparing the city…</div>}<Hud game={game} onPlayAgain={playAgain} /></>;
   return (
     <form className="join" onSubmit={join}>
       <h1>THE LAST 16</h1>

@@ -113,6 +113,7 @@ kbd { font: 700 14px/1 inherit; font-family: inherit; border: 1px solid #8d918b;
 .pad.jump { right: calc(24px + var(--r)); bottom: calc(208px + var(--b)); }
 .pad.aim { right: calc(176px + var(--r)); bottom: calc(112px + var(--b)); }
 .pad.shards { right: calc(250px + var(--r)); bottom: calc(116px + var(--b)); }
+.pad.view { right: calc(96px + var(--r)); bottom: calc(190px + var(--b)); width: 56px; height: 56px; }
 .pad.open { right: calc(222px + var(--r)); bottom: calc(30px + var(--b)); width: 76px; height: 76px; background: #d9f0ff; color: #06202c; font-size: 17px; }
 .on-touch .loadout, .on-touch .help { display: none; }
 .on-touch .vitals { bottom: auto; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); width: 190px; gap: 3px; padding: 6px 8px; }
@@ -125,3 +126,7 @@ kbd { font: 700 14px/1 inherit; font-family: inherit; border: 1px solid #8d918b;
 .on-touch .dead { z-index: 2; }
 @media (max-height: 500px) { .reveal { font-size: 16px; top: 18%; } .reveal strong { font-size: 42px; } .reveal p { font-size: 14px; } .dead { font-size: 34px; top: 30%; } .join h1 { font-size: 30px; } .join { gap: 9px; } }
 @media (max-width: 480px) { .on-touch .top { top: 124px; } .on-touch .vitals { width: 160px; } .reveal { width: 94vw; } .on-touch .prompt { top: 55%; } .stick-zone { height: 50%; } .pad.open { right: calc(24px + var(--r)); bottom: calc(286px + var(--b)); } }
+.curtain { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: #15181a; color: #c9c4b8; font-size: 1.1rem; letter-spacing: .04em; }
+/* Hides the inside of the wall while Hollowmere passes through it. */
+.veil { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .22s; background: radial-gradient(circle at 50% 50%, #46618fd9, #10182af5 70%); }
+.veil.on { opacity: 1; transition-duration: .08s; }

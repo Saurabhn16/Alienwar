@@ -1,9 +1,9 @@
 import {
-  BODY_HEIGHT, CROUCH_BODY_HEIGHT, CROUCH_EYE_HEIGHT, EYE_HEIGHT, type AlienLevel, type AlienPowerId, type Vec3,
+  bodySize, CROUCH_EYE_HEIGHT, EYE_HEIGHT, type AlienLevel, type AlienPowerId, type Vec3,
 } from "@last16/shared";
 import { AlienCoreSchema, type AvatarSchema, type PlayerSchema } from "../../state/MatchState";
 import { BLASTER, VITALS } from "../combat/CombatConfig";
-import { GLOBAL } from "./AlienBalanceConfig";
+import { GLOBAL, TESTUDON_PASSIVE, VELOCYTE_PASSIVE, VORAX_RAGE } from "./AlienBalanceConfig";
 
 /** Server-side view of one participant: joins the roster entry and the avatar, which clients cannot link. */
 export class Actor {
@@ -13,9 +13,23 @@ export class Actor {
   dash?: { dx: number; dz: number; speed: number; remainingMs: number };
   /** Being thrown by someone else. Movement keys still work, but a dash does not survive it. */
   push?: { dx: number; dz: number; speed: number; remainingMs: number };
+  /** On the way through a wall, which does not stop him. */
+  phase?: { dx: number; dz: number; speed: number; remainingMs: number };
+  /** Rolling in the shell. `hits` holds when each body or barrier can next be hit; `bounced` is set for one tick after meeting a wall. */
+  roll?: { dx: number; dz: number; speed: number; damage: number; bounced: boolean; hits: Map<unknown, number> };
+  /** In the air on a leap, which ends by crashing down. */
+  leap?: { dx: number; dz: number; landed: boolean };
+  /** In Vorax's grip: carried about, but still able to shoot. */
+  held?: Actor;
+  /** Hanging in the air before the slam, then falling. */
+  plunge?: { dropsAt: number; falling: boolean };
+  /** Vorax's rage, while it lasts. */
+  rage?: { damageScale: number };
   windupMoveScale = 1;
   /** Upward speed while jumping. */
   rise = 0;
+  /** How long he has been running along walls since he last stood on the ground. */
+  wallMs = 0;
   spreadScale = 1;
   spreadUntil = 0;
   nextShotAt = 0;
@@ -36,7 +50,8 @@ export class Actor {
   get eye(): Vec3 {
     return { x: this.avatar.x, y: this.avatar.y + (this.avatar.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT), z: this.avatar.z };
   }
-  get height() { return this.avatar.crouching ? CROUCH_BODY_HEIGHT : BODY_HEIGHT; }
+  get size() { return bodySize(this.powerId ?? "", this.avatar.crouching, this.avatar.rolling); }
+  get height() { return this.size.height; }
 
   setAlive(alive: boolean) { this.player.alive = this.avatar.alive = alive; }
 
@@ -55,7 +70,7 @@ export class Actor {
     this.avatar.powerId = powerId;
     this.avatar.level = core.level;
     this.recharges = [];
-    this.own.shardsReadyAt = 0;
+    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = this.own.phaseReadyAt = this.own.droneReadyAt = this.own.leapReadyAt = this.own.grabReadyAt = this.own.slamReadyAt = 0;
     return core;
   }
 
@@ -74,5 +89,5 @@ export class Actor {
   slowPct(now: number) {
     return Math.min(GLOBAL.maxSlowPct, this.slows.reduce((max, s) => (now < s.until ? Math.max(max, s.pct) : max), 0));
   }
-  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale; }
+  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale * (this.powerId === "XLR8" ? VELOCYTE_PASSIVE.speedScale : this.powerId === "CANNONBOLT" ? TESTUDON_PASSIVE.speedScale : this.rage ? VORAX_RAGE.speedScale : 1); }
 }

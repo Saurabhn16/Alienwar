@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { assets } from "../assets";
+import { assets, type BodyName } from "../assets";
 import { SPECIES, type Species } from "./species";
 
 /** Shared by every material on one avatar, so a change is a single write. */
@@ -55,7 +55,7 @@ float veins(vec3 p){
 }`;
 
 /** Adds the transformation front, charge glow and cloak shimmer to a standard material. */
-function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) {
+function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species, arrives = !!alien) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, alien && { uGrain: { value: alien.grain }, uBump: { value: alien.bump }, uSkin: { value: new THREE.Color(alien.glow) }, uVein: { value: new THREE.Vector3(...alien.vein) }, uRim: { value: alien.rim } });
     s.vertexShader = s.vertexShader
@@ -65,10 +65,11 @@ function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) 
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}${alien ? VEINS : ""}`)
       .replace("#include <clipping_planes_fragment>", /* glsl */ `#include <clipping_planes_fragment>
         float front=0.;
-        if(uMorph>0.&&uMorph<1.){float d=turnAt(vBody)-(uMorph*1.12-.06);if(${alien ? "d>0." : "d<0."})discard;front=1.-smoothstep(0.,.05,abs(d));}
-        else if(${alien ? "uMorph<=0." : "uMorph>=1."})discard;`)
+        if(uMorph>0.&&uMorph<1.){float d=turnAt(vBody)-(uMorph*1.12-.06);if(${arrives ? "d>0." : "d<0."})discard;front=1.-smoothstep(0.,.05,abs(d));}
+        else if(${arrives ? "uMorph<=0." : "uMorph>=1."})discard;`)
       .replace("#include <emissivemap_fragment>", /* glsl */ `#include <emissivemap_fragment>
         float rim=pow(1.-saturate(dot(normalize(vViewPosition),normal)),2.5);
+        ${arrives && !alien ? "totalEmissiveRadiance*=.42*uGlow*(1.-uCloak);" : ""}
         totalEmissiveRadiance+=uEdge*(front*3.2+uCharge*(rim*2.6+.35*smoothstep(.55,.8,n3(vBody*9.+vec3(0,-uTime*3.,0)))));
         totalEmissiveRadiance+=uEdge*uCloak*rim*.7;${alien ? "totalEmissiveRadiance+=uSkin*rim*uRim*(1.-uCloak);" : ""}`);
     if (!alien) return;
@@ -84,7 +85,42 @@ function patch(m: THREE.MeshStandardMaterial, u: BodyUniforms, alien?: Species) 
         if(vPart.y>.02)totalEmissiveRadiance+=uSkin*veins(vRest)*smoothstep(.02,.8,vPart.y)*smoothstep(.34,.7,n3(vRest*5.5+3.))*(.3+1.1*n3(vRest*4.+vec3(0,-uTime*.9,0)))*uGlow*.55*(1.-uCloak);`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(roughness,.16,vPart.x);");
   };
-  m.customProgramCacheKey = () => (alien ? "last16-alien" : "last16-human");
+  m.customProgramCacheKey = () => (alien ? "last16-alien" : arrives ? "last16-creature" : "last16-human");
+}
+
+/** Seen by the sun but not by the player: his own body in first person, which still throws its shadow. */
+export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const LIMB = /arm|hand|finger|leg|thigh|calf|foot|toe|tail|hips|pelvis/i;
+const limbs = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+
+/** What a player sees of his own body: arms, legs and tail, without the trunk and head that he looks out of. */
+export function limbsOf(mesh: THREE.SkinnedMesh): THREE.SkinnedMesh {
+  let g = limbs.get(mesh.geometry);
+  if (!g) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, from = mesh.geometry.index!, keep: number[] = [];
+    const limb = mesh.skeleton.bones.map((b) => LIMB.test(b.name)), owned = (i: number) => {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) if (limb[skinIndex.getComponent(i, k)]) sum += skinWeight.getComponent(i, k);
+      return sum > 0.5;
+    };
+    for (let i = 0; i < from.count; i += 3) {
+      const t = [from.getX(i), from.getX(i + 1), from.getX(i + 2)];
+      if (t.every(owned)) keep.push(...t);
+    }
+    g = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) g.setAttribute(name, attribute);
+    g.setIndex(keep);
+    limbs.set(mesh.geometry, g);
+  }
+  const out = new THREE.SkinnedMesh(g, mesh.material);
+  out.bind(mesh.skeleton, mesh.bindMatrix);
+  out.position.copy(mesh.position);
+  out.quaternion.copy(mesh.quaternion);
+  out.scale.copy(mesh.scale);
+  out.frustumCulled = false;
+  out.receiveShadow = true;
+  out.visible = false;
+  return out;
 }
 
 export function humanMaterial(source: THREE.MeshStandardMaterial, u: BodyUniforms, tint: string) {
@@ -102,17 +138,37 @@ export function alienMaterial(s: Species, u: BodyUniforms) {
   return m;
 }
 
-/** Every body, solid and see-through. Drawing these once uploads their geometry and compiles their shaders. */
-export function warmupMeshes(): THREE.Group {
-  const group = new THREE.Group();
-  for (const [name, gltf] of Object.entries(assets().bodies)) {
+/** A creature that brings its own textures. Its core and eyes give off light. */
+export function creatureMaterial(source: THREE.MeshStandardMaterial, u: BodyUniforms) {
+  const m = source.clone();
+  m.envMapIntensity = 0.55;
+  // As painted it is too clean for this city; the plates more so than the skin.
+  m.color.set(/bone/.test(source.name) ? "#a89e90" : /quadron/.test(source.name) ? "#b8a09a" : "#ffffff");
+  if (m.emissiveMap) m.emissiveIntensity = /velocyte|hollowmere/.test(source.name) ? 0.85 : 1.35; // lava in the seams, or lines of light
+  if (/crystal$/.test(source.name)) { m.color.set("#7f9c9e"); m.envMapIntensity = 1.3; m.emissiveIntensity = 0.16; m.metalness = 0.25; m.metalnessMap = null; }
+  if (/core/.test(source.name)) { m.color.set("#0c1402"); m.emissive.set("#a8ff1e"); m.emissiveIntensity = 1.35; }
+  if (/light$/.test(source.name)) { m.color.set("#05070c"); m.emissive.set("#9cc0ff"); m.emissiveIntensity = 1.5; }
+  if (/vorax_hide/.test(source.name)) { m.color.set("#a39aa6"); m.emissiveIntensity = 0.95; }
+  if (/vorax_bone/.test(source.name)) m.color.set("#a9a8ab");
+  if (/vorax_glow/.test(source.name)) { m.color.set("#120620"); m.emissive.set("#a45cff"); m.emissiveIntensity = 1.9; }
+  if (/arcmantle_(light|coil)/.test(source.name)) { m.emissive.set("#ff9a2e"); m.emissiveIntensity = /coil/.test(source.name) ? 0.5 : 1.2; }
+  if (/hollowmere/.test(source.name)) { m.side = THREE.DoubleSide; }
+  m.forceSinglePass = true; // two passes would need a shader more for each
+  patch(m, u, undefined, true);
+  return m;
+}
+
+/** One body. Drawing these once uploads its geometry and compiles its shaders. Only Hollowmere is ever see-through. */
+export function warmupMeshes(name: BodyName): THREE.Group {
+  const group = new THREE.Group(), gltf = assets().bodies[name]!;
+  {
     const species = Object.values(SPECIES).find((s) => s.body === name);
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
       if (!(o instanceof THREE.SkinnedMesh)) return;
-      for (const transparent of [false, true]) {
+      for (const transparent of name === "hollowmere" ? [false, true] : [false]) {
         const u = bodyUniforms(), source = o.material as THREE.MeshStandardMaterial;
-        const material = species ? alienMaterial(species, u) : humanMaterial(source, u, "#fff");
+        const material = species?.creature ? creatureMaterial(source, u) : species ? alienMaterial(species, u) : humanMaterial(source, u, "#fff");
         material.transparent = transparent;
         const mesh = new THREE.SkinnedMesh(o.geometry, material);
         mesh.bind(o.skeleton, o.bindMatrix);

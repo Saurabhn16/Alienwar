@@ -113,7 +113,7 @@ export class AlienAbilityService {
     const now = this.world.now();
     const { channelEndsAt, revealEndsAt } = caster.avatar;
     // A windup that is not in `casts` belongs to another attack.
-    if (caster.avatar.windupEndsAt > 0 || this.casts.has(caster) || this.active.has(caster) || channelEndsAt > 0 || revealEndsAt > now) return "BUSY";
+    if (caster.avatar.windupEndsAt > 0 || this.casts.has(caster) || this.active.has(caster) || channelEndsAt > 0 || revealEndsAt > now || caster.leap) return "BUSY";
     if (!this.cooldowns.isReady(caster, this.maxCharges(caster), now)) return "ON_COOLDOWN";
 
     const { def, handler } = POWERS[caster.powerId];

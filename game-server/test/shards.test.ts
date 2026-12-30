@@ -70,7 +70,7 @@ test("Shards: own cooldown, apart from the wall's, and the two never overlap", (
 });
 
 test("Shards: only a living Basaltor can throw, and dying drops the throw", () => {
-  const w = createWorld(), other = w.add("o", 5, "XLR8"), a = w.add("a", 20, "DIAMONDHEAD");
+  const w = createWorld(), other = w.add("o", 5, "FEEDBACK"), a = w.add("a", 20, "DIAMONDHEAD");
   w.throwShards(other);
   assert.equal(w.lastCode(), "NO_CORE");
   w.throwShards(a);
