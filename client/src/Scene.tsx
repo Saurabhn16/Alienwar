@@ -14,6 +14,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { assets } from "./assets";
 import { Avatar } from "./character/Avatar";
 import { warmupMeshes } from "./character/materials";
+import { Backstage, picture } from "./character/stage";
 import { SPECIES } from "./character/species";
 import { Effects } from "./fx";
 import { GroundingPass } from "./post";
@@ -48,6 +49,7 @@ export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
       <Entities game={game} />
       <Controls game={game} />
       <Warmup onReady={onReady} />
+      <Backstage />
       <Picture />
     </Canvas>
   );
@@ -117,13 +119,12 @@ function Atmosphere({ game }: { game: Game }) {
 }
 
 /**
- * Draws every body once, too small to see, while the player is joining, so that the first transformation of a
- * match does not stutter. It goes through the real render because shaders depend on the lights and the target.
+ * Draws the soldier once, too small to see, while the player is joining. The aliens follow in `Backstage`. It goes through the real render because shaders depend on the lights and the target.
  */
 function Warmup({ onReady }: { onReady: () => void }) {
   const { scene } = useThree();
   const frames = useRef(0);
-  const bodies = useMemo(() => { const g = warmupMeshes(); g.scale.setScalar(1e-4); return g; }, []);
+  const bodies = useMemo(() => { const g = warmupMeshes("soldier"); g.scale.setScalar(1e-4); return g; }, []);
   useEffect(() => {
     frames.current = 0;
     scene.add(bodies);
@@ -187,7 +188,7 @@ function Picture() {
   };
   useEffect(apply, [composer, gl, size]);
   const preparing = useRef(false);
-  useEffect(() => () => { prepared = false; }, []);
+  useEffect(() => () => { prepared = picture.running = false; }, []);
   /**
    * Starts every shader at once and waits. Drawing without this would build them one after another, which can
    * freeze a laptop for half a minute. The target is set because shaders depend on what they draw into.
@@ -196,8 +197,9 @@ function Picture() {
     if (preparing.current) return;
     preparing.current = true;
     gl.debug.checkShaderErrors = import.meta.env.DEV;
-    const done = () => { prepared = true; };
-    gl.setRenderTarget(composer?.c.renderTarget1 ?? null);
+    const done = () => { prepared = picture.running = true; };
+    picture.target = composer?.c.renderTarget1 ?? null;
+    gl.setRenderTarget(picture.target);
     gl.compileAsync(scene, camera).then(done, done);
     gl.setRenderTarget(null);
     setTimeout(done, 25_000); // better a stutter than a curtain that never lifts

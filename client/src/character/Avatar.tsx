@@ -11,6 +11,7 @@ import { Flame } from "./flames";
 import { alienMaterial, bodyUniforms, creatureMaterial, humanMaterial, limbsOf, SHADOW_ONLY } from "./materials";
 import { Rig, type MotionInput } from "./rig";
 import { SPECIES, type Pose } from "./species";
+import { onStage } from "./stage";
 import { createWeapon, EJECTOR, MUZZLE } from "./weapon";
 
 const { damp, clamp, smoothstep } = THREE.MathUtils;
@@ -89,7 +90,9 @@ class Body {
     if (!a) return;
     for (const [mesh, own] of this.own) mesh.material = own.material;
     const mine = this.id === game.avatarId, now = performance.now() / 1000, server = game.serverNow();
-    const power = game.shownPower(this.id);
+    // On a slow connection an alien may not be here yet. Until it is, he stays human and it is fetched before the others.
+    const chosen = game.reveals.get(this.id)?.powerId ?? game.shownPower(this.id), here = !chosen || onStage(SPECIES[chosen].body);
+    const power = here ? game.shownPower(this.id) : undefined;
     if (power !== this.power) this.become(power, now);
 
     // --- Where the body is

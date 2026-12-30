@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { assets } from "../assets";
+import { assets, type BodyName } from "../assets";
 import { SPECIES, type Species } from "./species";
 
 /** Shared by every material on one avatar, so a change is a single write. */
@@ -152,20 +152,21 @@ export function creatureMaterial(source: THREE.MeshStandardMaterial, u: BodyUnif
   if (/vorax_bone/.test(source.name)) m.color.set("#a9a8ab");
   if (/vorax_glow/.test(source.name)) { m.color.set("#120620"); m.emissive.set("#a45cff"); m.emissiveIntensity = 1.9; }
   if (/arcmantle_(light|coil)/.test(source.name)) { m.emissive.set("#ff9a2e"); m.emissiveIntensity = /coil/.test(source.name) ? 0.5 : 1.2; }
-  if (/hollowmere/.test(source.name)) { m.side = THREE.DoubleSide; m.forceSinglePass = true; }
+  if (/hollowmere/.test(source.name)) { m.side = THREE.DoubleSide; }
+  m.forceSinglePass = true; // two passes would need a shader more for each
   patch(m, u, undefined, true);
   return m;
 }
 
-/** Every body, solid and see-through. Drawing these once uploads their geometry and compiles their shaders. */
-export function warmupMeshes(): THREE.Group {
-  const group = new THREE.Group();
-  for (const [name, gltf] of Object.entries(assets().bodies)) {
+/** One body. Drawing these once uploads its geometry and compiles its shaders. Only Hollowmere is ever see-through. */
+export function warmupMeshes(name: BodyName): THREE.Group {
+  const group = new THREE.Group(), gltf = assets().bodies[name]!;
+  {
     const species = Object.values(SPECIES).find((s) => s.body === name);
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
       if (!(o instanceof THREE.SkinnedMesh)) return;
-      for (const transparent of [false, true]) {
+      for (const transparent of name === "hollowmere" ? [false, true] : [false]) {
         const u = bodyUniforms(), source = o.material as THREE.MeshStandardMaterial;
         const material = species?.creature ? creatureMaterial(source, u) : species ? alienMaterial(species, u) : humanMaterial(source, u, "#fff");
         material.transparent = transparent;

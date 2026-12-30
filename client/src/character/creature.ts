@@ -57,7 +57,7 @@ export class Creature {
 
   constructor(readonly name: BodyName, species: Species) {
     this.form = species.creature!;
-    const source = assets().bodies[name], model = clone(source.scene);
+    const source = assets().bodies[name]!, model = clone(source.scene);
     model.scale.setScalar(this.form.size);
     this.root.add(model);
     model.traverse((o) => {

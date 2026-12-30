@@ -25,3 +25,4 @@ Never run gltf-transform's `dedup()` on materials here. Textureless materials lo
 - `drone.py` in Blender, then `drone-pack.mjs`: Arcmantle's drone.
 - `ground-pack.mjs`: the broken road and the sky pictures.
 - `vorax_shape.py` in Blender, then `vorax.py` (which runs `vorax_motion.py`), then `creature-pack.mjs`: the four-armed bruiser. Shows how to give a body a second pair of arms.
+- `tighten.mjs <in.glb> <out.glb>`: run it on `street.glb` and `kit.glb` after packing them. Stores coordinates no finer than can be seen.

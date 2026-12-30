@@ -28,11 +28,11 @@ The troll's author asks to be credited and to be told the name of the project. T
 
 | File | Triangles | Size | Made by |
 |---|---|---|---|
-| `client/public/assets/street.glb` | 230,264 | 12.0 MB | `tools/assets/street.py`, then `tools/assets/street-pack.mjs` |
+| `client/public/assets/street.glb` | 230,264 | 10.3 MB | `tools/assets/street.py`, then `tools/assets/street-pack.mjs` and `tighten.mjs` |
 | `client/public/assets/street_ao_walls.ktx2` | - | 765 KB | baked in Blender 5.3.1 |
 | `client/public/assets/street_ao_ground.ktx2` | - | 293 KB | baked in Blender 5.3.1 |
 
-| `client/public/assets/kit.glb` | 46 pieces: 92,979+ near, 24,254+ far | 4,385 KB | `tools/assets/kit.py`, then `kit-pack.mjs`. No textures: it uses the ones in `street.glb` |
+| `client/public/assets/kit.glb` | 46 pieces: 92,979+ near, 24,254+ far | 3,507 KB | `tools/assets/kit.py`, then `kit-pack.mjs` and `tighten.mjs`. No textures: it uses the ones in `street.glb` |
 | `client/public/assets/sky_a.ktx2`, `sky_f.ktx2` | - | 154 KB, 209 KB | pictures of both kits, rendered in Blender by `kit.py` |
 
 The spire, water tank, rubble and broken walls in `kit.glb` are original work.

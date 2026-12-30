@@ -117,7 +117,7 @@ export class Rig {
   private time = Math.random() * 10;
 
   constructor(readonly name: BodyName, private readonly species?: Species) {
-    const source = assets().bodies[name], human = assets().bodies.soldier;
+    const source = assets().bodies[name]!, human = assets().bodies.soldier;
     const model = clone(source.scene);
     this.root.add(model);
     model.traverse((o) => {
