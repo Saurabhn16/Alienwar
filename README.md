@@ -1,6 +1,6 @@
 # Alienwar
 
-THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Milestones 1 to 3: open a core to awaken one of seven aliens.
+THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Milestones 1 to 3: open a core to awaken one of eight aliens.
 
 | On screen | ID in the code | Power |
 |---|---|---|
@@ -11,6 +11,7 @@ THE LAST 16: a multiplayer arena prototype, fully controlled by the server. Mile
 | Velocyte | `XLR8` | claws instead of the gun, a dash that cuts, a blade of air on F, and hold jump beside a wall to run along it |
 | Crystalon | `DIAMONDHEAD` | fires crystal lances instead of bullets, wall, and a fan of shards on F |
 | Testudon | `CANNONBOLT` | rams with his skull instead of shooting, curls up and rolls through people (steer with the movement keys, crouch to uncurl), and a leap on F that crashes down |
+| Vorax | `VORAX` | four claws in quick turn instead of the gun, a click in mid-air slams down, F seizes an enemy and throws them, and a rage that makes him faster, stronger and tougher |
 
 Controls: WASD move, Shift sprint, Space jump, C crouch, left click fire, right click aim, V first or third person (the View button on phones), R reload, Q alien power, F second attack, E open.
 

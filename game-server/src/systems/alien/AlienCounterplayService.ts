@@ -1,5 +1,5 @@
 import type { Actor } from "./Actor";
-import { GLOBAL, TESTUDON_PASSIVE, TOLLGAR_PASSIVE } from "./AlienBalanceConfig";
+import { GLOBAL, TESTUDON_PASSIVE, TOLLGAR_PASSIVE, VORAX_PASSIVE } from "./AlienBalanceConfig";
 
 /** Applies disruptive effects. Targets get a short immunity once an effect wears off. */
 export class AlienCounterplayService {
@@ -12,7 +12,7 @@ export class AlienCounterplayService {
 
   /** Throws a target `metres` along a flat unit direction. Walls stop it. */
   push(target: Actor, dir: { x: number; z: number }, metres: number, durationMs: number): void {
-    const distance = metres * (target.powerId === "TOLLGAR" ? TOLLGAR_PASSIVE.pushScale : target.powerId === "CANNONBOLT" ? TESTUDON_PASSIVE.pushScale : 1);
+    const distance = metres * (target.powerId === "TOLLGAR" ? TOLLGAR_PASSIVE.pushScale : target.powerId === "CANNONBOLT" ? TESTUDON_PASSIVE.pushScale : target.powerId === "VORAX" ? VORAX_PASSIVE.pushScale : 1);
     target.dash = undefined;
     target.push = { dx: dir.x, dz: dir.z, speed: distance / (durationMs / 1000), remainingMs: durationMs };
   }

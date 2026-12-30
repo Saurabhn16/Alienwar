@@ -86,4 +86,10 @@ export const SPECIES: Record<AlienPowerId, Species> = {
     entrance: { left: [0.7, 1.2, 0.3], right: [-0.7, 1.2, 0.3], lean: -0.2, sink: 0.1 },
     cast: { left: [0.3, 1, 0.4], right: [-0.3, 1, 0.4], lean: 0.4, sink: 0.2 },
   },
+  VORAX: {
+    body: "vorax", creature: { size: 0.95, walk: 1.95, run: 4.3 }, glow: "#9a4dff", roughness: 0.75, metalness: 0, grain: 40, bump: 0.4, vein: [9, 0.04, 0], rim: 0.08, motes: 1, spread: 1,
+    lean: 0.2, sink: 0.06, sway: 0.024, swayHz: 0.25, weight: 0.85, cameraBack: 1.05, cameraUp: 0.3, gunScale: 1,
+    entrance: { left: [0.8, 1.6, 0.2], right: [-0.8, 1.6, 0.2], lean: -0.3, sink: 0.08 },
+    cast: { left: [0.8, 1.5, 0.2], right: [-0.8, 1.5, 0.2], lean: -0.3, sink: 0.1 },
+  },
 };

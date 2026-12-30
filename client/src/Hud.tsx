@@ -88,6 +88,7 @@ function Meter({ label, value, max, color, parts }: { label: string; value: numb
 const EMBLEMS: Record<AlienPowerId, string> = {
   FEEDBACK: "M13.5 2 6 13h5l-2 9 9-12.5h-5.5ZM3.5 6.5v6M20.5 11.5v6M1.5 8.5v2M22.5 13.5v2",
   CANNONBOLT: "M4 15a8 8 0 0 1 16 0ZM4 15l-1.5 2.5h19L20 15M9 15l1.5-4h3l1.5 4M10.5 11 8.5 8.2M13.5 11l2-2.8M12 7V4.5M6.2 9.2 4.4 7.4M17.8 9.2l1.8-1.8",
+  VORAX: "M8 7 5 1.5 10 5M16 7l3-5.5L14 5M8 7h8l1.5 4L15 16l-3 1.5L9 16l-2.500-5ZM10 11l1 .8M14 11l-1 .8M5 10 1.500 12 2.500 17M19 10l3.500 2-1 5M6.500 15 4 18l1.500 4M17.500 15l2.500 3-1.500 4",
   GHOSTFREAK: "M1.5 8C6 3 18 3 22.5 8c-3 .5-5 1-6 2.5L15 18l-3 4-3-4-1.5-7.5C6.5 9 4.5 8.5 1.5 8ZM10 12v.01M14 12v.01M10.5 15v.01M13.5 15v.01",
   TOLLGAR: "M9 10c-1-5-8-5-7.5.5C2 14 7 14 7 11M15 10c1-5 8-5 7.5.5C22 14 17 14 17 11M8.5 8.5h7L14.5 18 12 21.5 9.5 18ZM10.5 13h.01M13.5 13h.01",
   KILNBACK: "M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2.5-7 1.5 1 2 2 2 3.5C12 8.5 12.5 5 12 2ZM10 15l2-2 2 2-2 3Z",
@@ -118,7 +119,7 @@ function Ability({ game, revealing }: { game: Game; revealing: boolean }) {
   const id = core.powerId as AlienPowerId, alien = ALIENS[id], color = RARITY_COLORS[alien.rarity];
   const wait = Math.ceil(Math.max(0, core.cooldownEndsAt - now) / 1000);
   const { second } = game, throwWait = Math.max(0, (second?.readyAt ?? 0) - now);
-  const winding = me.windupEndsAt > now, throwing = winding && performance.now() - game.threwAt < 700, casting = winding && !throwing, active = me.opacity < 100 || me.rolling, ready = me.alive && core.charges > 0;
+  const winding = me.windupEndsAt > now, throwing = winding && performance.now() - game.threwAt < 700, casting = winding && !throwing, active = me.opacity < 100 || me.rolling || me.raging, ready = me.alive && core.charges > 0;
   const status = !me.alive ? "Offline" : active ? "Active" : casting ? "Charging" : ready ? "Ready" : `${wait}s`;
   return (
     <div className={`ability ${ready ? "ready" : ""} ${casting || active ? "live" : ""}`} style={{ "--rarity": color } as CSSProperties}>

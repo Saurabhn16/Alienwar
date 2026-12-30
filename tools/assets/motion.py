@@ -14,7 +14,7 @@ class Motion:
         r.aim(p, s + "Leg1", s + "Leg2", knee - hip); r.aim(p, s + "Leg2", s + "LegAnkle", hip + u * L - knee); n = s + "LegAnkle"; up = r.deltas(p)[s + "Leg2"]; p[n] = r.R[n].inverted() @ (up.inverted() @ Quaternion((1, 0, 0), pitch)) @ r.R[n]
     def arm(self, p, s, upper, fore, hand=None):
         """Directions of upper arm, forearm and hand, given for the left side: x outward, y back, z up."""
-        r = self.rig; k = 1 if s == "L" else -1; r.aim(p, s + "Arm1", s + "Arm21", (k * upper[0], upper[1], upper[2])); r.aim(p, s + "Arm21", s + "ArmPalm", (k * fore[0], fore[1], fore[2])); h = hand or fore
+        r = self.rig; k = 1 if s.endswith("L") else -1; r.aim(p, s + "Arm1", s + "Arm21", (k * upper[0], upper[1], upper[2])); r.aim(p, s + "Arm21", s + "ArmPalm", (k * fore[0], fore[1], fore[2])); h = hand or fore
         if s + self.tip in r.P: r.aim(p, s + "ArmPalm", s + self.tip, (k * h[0], h[1], h[2]))
     def keyed(self, seq):
         """Eases from pose to pose: [(seconds, pose), ...]."""

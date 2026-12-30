@@ -18,6 +18,7 @@ import { InfernoService } from "../systems/combat/InfernoService";
 import { MeleeService } from "../systems/combat/MeleeService";
 import { ShardService } from "../systems/combat/ShardService";
 import { TestudonService } from "../systems/combat/TestudonService";
+import { VoraxService } from "../systems/combat/VoraxService";
 import { moveActor } from "../systems/movement";
 
 const TICK_MS = 1000 / 30;
@@ -111,6 +112,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
 
   private readonly drones = new DroneService(this.world, this.state, this.combat);
   private readonly testudon = new TestudonService(this.world, this.state, this.combat, new AlienCounterplayService(), this.abilities);
+  private readonly vorax = new VoraxService(this.world, this.state, this.combat, new AlienCounterplayService(), (victim) => {
+    for (const s of [this.abilities, this.shards, this.melee, this.phases, this.boulders, this.inferno, this.testudon, this.vorax]) s.stop(victim);
+    this.cores.cancel(victim);
+  });
 
   onCreate() {
     this.state.roundStartedAt = this.world.now();
@@ -137,7 +142,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       });
     onAlien("alien:ability:use", (actor, raw) => this.abilities.use(actor, raw));
     onAlien("alien:shards:throw", (actor, raw) => this.shards.use(actor, raw));
-    onAlien("alien:melee:strike", (actor, raw) => this.melee.use(actor, raw));
+    onAlien("alien:melee:strike", (actor, raw) => { if (!this.vorax.plunge(actor)) this.melee.use(actor, raw); });
+    onAlien("alien:grab", (actor, raw) => this.vorax.grab(actor, raw));
     onAlien("alien:boulder:throw", (actor, raw) => this.boulders.use(actor, raw));
     onAlien("alien:phase", (actor, raw) => this.phases.use(actor, raw));
     onAlien("alien:drone", (actor, raw) => this.drones.use(actor, raw));
@@ -178,6 +184,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.inferno.remove(session.actor);
     this.drones.remove(session.actor);
     this.testudon.remove(session.actor);
+    this.vorax.remove(session.actor);
     this.cores.remove(session.actor);
     this.sessions.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
@@ -207,6 +214,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.inferno.tick(dtMs);
     this.drones.tick();
     this.testudon.tick();
+    this.vorax.tick();
     this.abilities.tick();
     this.cores.tick();
   }
@@ -221,6 +229,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.inferno.stop(actor);
     this.drones.stop(actor);
     this.testudon.stop(actor);
+    this.vorax.stop(actor);
     this.cores.cancel(actor);
   }
 
@@ -279,7 +288,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     });
     on("resetCooldown", (actor) => {
       this.abilities.cooldowns.reset(actor);
-      actor.own.shardsReadyAt = actor.own.meleeReadyAt = actor.own.boulderReadyAt = actor.own.eruptionReadyAt = actor.own.phaseReadyAt = actor.own.droneReadyAt = actor.own.leapReadyAt = 0;
+      actor.own.shardsReadyAt = actor.own.meleeReadyAt = actor.own.boulderReadyAt = actor.own.eruptionReadyAt = actor.own.phaseReadyAt = actor.own.droneReadyAt = actor.own.leapReadyAt = actor.own.grabReadyAt = actor.own.slamReadyAt = 0;
     });
     on("kill", (actor) => this.combat.damage(actor, 1_000));
     on("respawn", (actor) => {

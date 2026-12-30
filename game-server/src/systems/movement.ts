@@ -66,6 +66,13 @@ export function moveActor(actor: Actor, input: MoveInput, now: number, dtMs: num
   const { avatar } = actor, pos = actor.position;
   const moving = input.mx !== 0 || input.mz !== 0;
   let sprinted = false;
+  if (actor.held) { // whoever holds him moves him; he can still look round and shoot
+    avatar.yaw = input.yaw;
+    avatar.pitch = input.pitch ?? 0;
+    avatar.crouching = false;
+    actor.rise = 0;
+    return false;
+  }
   const onWall = wallRun(actor, pos, input, now, dtMs);
   if (onWall) {
     // Already moved

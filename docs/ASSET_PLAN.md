@@ -25,6 +25,7 @@ Asset preview: `docs/screenshots/phase1/asset-preview.jpg`. In-game pictures are
 | Hollowmere, the ghost alien | `hollowmere.glb` | **Done** | No legs: a robe on a chain of tail bones, own skeleton, 11 clips made for him; a draining grasp, the cloak, passing through walls, and floating |
 | Arcmantle, the technology alien, and his drone | `arcmantle.glb`, `drone.glb` | **Done** | Carved shell and glowing coils, own skeleton, 11 clips made for him; lightning instead of the gun, and a drone |
 | Testudon, the rolling alien (new) | `testudon.glb` | **Done** | Horned tortoise, own skeleton, 12 clips made for him; rams, rolls and leaps |
+| Vorax, the four-armed bruiser (new) | `vorax.glb` | **Done** | Own skeleton with four working arms, 14 clips made for him; claws, slams, grabs and rages |
 | Power line cables | `wires()` | Keep | A cable is a tube |
 | Rings, pulses, flames, tracers | `Scene.tsx`, `fx.ts` | Keep | Effects, not objects |
 
@@ -32,7 +33,7 @@ Asset preview: `docs/screenshots/phase1/asset-preview.jpg`. In-game pictures are
 
 1. ~~Rest of the city~~ Done. Still simple: far skyline blocks are flat pictures, seen only from behind the wall; nobody can enter a building, so there are no shop interiors; there are no trees.
 2. ~~First alien: Quadron~~ Done. `character/creature.ts` drives any body with its own skeleton and clips, so the next aliens can reuse it.
-3. **Other aliens**, following `docs/The Last 16_ Alien Forms.png`: ~~Infernix (fire)~~ done, ~~Crystalon (crystal)~~ done, ~~Velocyte (speed)~~ done, ~~Hollowmere (ghost)~~ done, ~~Arcmantle (technology)~~ done, ~~Testudon (rolling)~~ done.
+3. **Other aliens**, following `docs/The Last 16_ Alien Forms.png`: ~~Infernix (fire)~~ done, ~~Crystalon (crystal)~~ done, ~~Velocyte (speed)~~ done, ~~Hollowmere (ghost)~~ done, ~~Arcmantle (technology)~~ done, ~~Testudon (rolling)~~ done. ~~Vorax (bio-evolution)~~ done, following his own poster.
 4. **Human clips.** Idle, walk, run and sprint are motion capture. Jump, crouch, aim, fire, reload, hurt and death are posed by code in `rig.ts` and need recorded clips.
 5. **Lighting and quality settings.** Desktop and phone presets, smaller textures for phones, loading by district.
 6. **Tests** on real phones and with a full match of 16.

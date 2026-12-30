@@ -33,6 +33,13 @@ export function playBlast(volume: number) {
   burst(0.55, 0.5 * volume, 3200, 120);
   tone("sine", 130, 34, 0.3, 0.45 * volume);
 }
+/** Vorax flying into a rage: breath dragged through a throat too big for it. */
+export function playRoar(volume: number) {
+  burst(1.1, 0.5 * volume, 700, 160, "bandpass");
+  tone("sawtooth", 92, 44, 1.05, 0.26 * volume);
+  tone("sawtooth", 131, 58, 0.9, 0.14 * volume, 0.05);
+  tone("sine", 48, 30, 1.1, 0.4 * volume);
+}
 export const playSwing = (volume: number) => burst(0.22, 0.2 * volume, 380, 1500, "bandpass");
 /** A stone fist landing. */
 export function playPunch(volume: number) {

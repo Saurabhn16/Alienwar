@@ -62,3 +62,5 @@ Arcmantle's drone: "JA-DRONE" by Lanzaman, https://sketchfab.com/3d-models/cd564
 Changed: simplified, lights recoloured.
 Testudon: "Turtle Kaiju" by MightyPinecone, https://sketchfab.com/3d-models/f8fbbd4a2f05416288e4f7836ec61a11
 Changed: simplified and repainted; horns and all animations added.
+Vorax: "Wolfman" by AaronJOlson, https://sketchfab.com/3d-models/6f207297067b48ffa8b44211f645eb0c
+Changed: head and tail replaced, second pair of arms added, reshaped; bone plates, horns, claws, textures and all animations added.

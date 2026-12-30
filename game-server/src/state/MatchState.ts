@@ -30,6 +30,9 @@ export class PrivateSchema extends Schema {
   @view() @type("number") droneReadyAt = 0;
   /** When Testudon can leap again. */
   @view() @type("number") leapReadyAt = 0;
+  /** When Vorax can seize someone, and slam down, again. */
+  @view() @type("number") grabReadyAt = 0;
+  @view() @type("number") slamReadyAt = 0;
   /** The guaranteed core. Empty id means there is none. */
   @view() @type("string") personalBoxId = "";
   @view() @type("number") personalBoxX = 0;
@@ -65,6 +68,9 @@ export class AvatarSchema extends Schema {
   @type("boolean") phasing = false;
   /** Curled up in the shell: rolling, or in the air on a leap. */
   @type("boolean") rolling = false;
+  /** Vorax: "HOLD" with someone in his grip, "PLUNGE" on the way down to a slam, or empty. */
+  @type("string") stance = "";
+  @type("boolean") raging = false;
   /** Footstep loudness in percent. */
   @type("uint8") noise = 100;
   @type("string") powerId = "";

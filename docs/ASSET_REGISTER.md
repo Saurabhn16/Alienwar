@@ -66,6 +66,7 @@ Licences were read from each Sketchfab page's data on 2026-12-29. The files came
 | Arcmantle | robot alien animado | vicente betoret ferrero | https://sketchfab.com/3d-models/52b67f86665344fea7389a201986856a | 12,644 | `arcmantle.glb` | 16,196 near, 4,858 far | 1024 | 1,221 KB | Yes: 34 bones; all 11 clips are new |
 | Arcmantle's drone | JA-DRONE | Lanzaman | https://sketchfab.com/3d-models/cd5648806fab45c5ac22a7b6a238f5f6 | 30,975 | `drone.glb` | 4,499 | 512 | 422 KB | No |
 | Testudon | Turtle Kaiju | MightyPinecone | https://sketchfab.com/3d-models/f8fbbd4a2f05416288e4f7836ec61a11 | 20,660 | `testudon.glb` | 22,036 near, 5,729 far | 1024 | 1,305 KB | Yes: 22 bones; all 12 clips are new |
+| Vorax | Wolfman | AaronJOlson | https://sketchfab.com/3d-models/6f207297067b48ffa8b44211f645eb0c | 73,696 | `vorax.glb` | 28,630 near, 8,585 far | 1024 | 2,456 KB | Yes: 32 bones, four arms; all 14 clips are new |
 
 The M4A1's own page is https://sketchfab.com/3d-models/assault-rifle-m4a1-1b858701dd7142d9b82bbe3fd121a97b.
 The soldier's author says it was put together from clothing shared by ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin and Mayess;

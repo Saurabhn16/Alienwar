@@ -98,7 +98,7 @@ class Body {
       this.placed = true;
       this.velocity.set(0, 0, 0);
     }
-    const x = damp(root.position.x, a.x, 18, dt), z = damp(root.position.z, a.z, 18, dt), y = damp(root.position.y, a.y, 24, dt);
+    const x = damp(root.position.x, a.x, 18, dt), z = damp(root.position.z, a.z, 18, dt), y = damp(root.position.y, a.y, this.power === "VORAX" && (a.stance === "PLUNGE" || this.grip.was === "PLUNGE") ? 60 : 24, dt);
     if (dt > 0) {
       this.velocity.x = damp(this.velocity.x, (x - root.position.x) / dt, 13, dt);
       this.velocity.z = damp(this.velocity.z, (z - root.position.z) / dt, 13, dt);
@@ -160,10 +160,11 @@ class Body {
     const morph = this.alien ? smoothstep(since, 0, CHANGE) : 0;
     u.uMorph.value = morph;
     u.uTime.value = now;
-    u.uCharge.value = damp(u.uCharge.value, charging ? 0.25 + gathering : casting ? (creature ? 0.05 : 0.55) : 0, 8, dt);
+    u.uCharge.value = damp(u.uCharge.value, charging ? 0.25 + gathering : casting ? (this.power === "VORAX" ? 0.015 : creature ? 0.05 : 0.55) : 0, 8, dt);
     if (charging && reveal) u.uEdge.value.set(RARITY_COLORS[reveal.rarity]);
     else if (species) u.uEdge.value.set(species.glow);
-    u.uGlow.value = 1.6 + a.level * 0.5 + (casting ? 2.5 + Math.sin(now * 45) : Math.sin(now * 2.2) * 0.35) + Math.max(0, 1 - since) * 3;
+    this.rage = damp(this.rage, a.raging && a.alive ? 1 : 0, a.raging ? 5 : 2, dt);
+    u.uGlow.value = this.rage * (2.2 + Math.sin(now * 17) * 0.5) + 1.6 + a.level * 0.5 + (casting ? 2.5 + Math.sin(now * 45) : Math.sin(now * 2.2) * 0.35) + Math.max(0, 1 - since) * 3;
 
     const shown = morph > 0.5 && this.alien ? this.alien : this.human;
     this.human.root.visible = morph < 1;
@@ -186,6 +187,11 @@ class Body {
     if (creature && this.flames.size) this.burn(creature, now, dt, a.alive ? morph * (this.power === "GHOSTFREAK" && a.opacity < 100 ? 0 : a.opacity / 100) : Math.max(0, 1 - motion.dead / 1.2), !!casting);
     this.transformEffects(dt, { charging, gathering, since, reveal: !!reveal, x, z });
     this.cloak(a.phasing ? 30 : a.opacity, now);
+    // Rage burns off him in violet embers that rise and tear away as he moves.
+    if (this.rage > 0.3 && dt > 0 && !eyes) for (let n = beatOf(dt * 46); n > 0; n--) {
+      const turn = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.4;
+      fx.emit({ at: A.set(x + Math.cos(turn) * r, root.position.y + 0.2 + Math.random() * 1.9, z + Math.sin(turn) * r), count: 1, color: Math.random() < 0.25 ? "#e2c8ff" : SPECIES.VORAX.glow, size: 0.05 + Math.random() * 0.05, grow: -0.05, life: 0.6, push: B.copy(this.velocity).multiplyScalar(0.25).setY(1.5), speed: 0.4, glow: true, alpha: 0.85 });
+    }
     if (a.phasing && dt > 0) for (let i = 0; i < 6; i++) fx.emit({ at: A.set(x + (Math.random() - 0.5) * 0.7, root.position.y + Math.random() * 2, z + (Math.random() - 0.5) * 0.7), count: 1, color: SPECIES.GHOSTFREAK.glow, size: 0.05, life: 0.7, speed: 0.3, glow: true, alpha: 0.7 });
     if (shown.steps !== this.steps) {
       this.steps = shown.steps;
@@ -273,6 +279,9 @@ class Body {
     body.root.position.copy(n).multiplyScalar(-0.40 * k).setY(0.55 * k);
   }
 
+  private rage = 0;
+  /** What Vorax's hands are busy with, and since when; after a slam or a throw, when that ended. */
+  private grip = { stance: "", at: -Infinity, was: "", left: -Infinity };
   private curl = 0;
   /** How the ball lies in the world, and how far it has rolled since the last thump. */
   private readonly ball = new THREE.Quaternion();
@@ -305,6 +314,16 @@ class Body {
       time >= 0 && time < length ? { clip, time, weight: Math.min(1, time / 0.06, (length - time) / 0.16) } : undefined;
     const ring = [...game.telegraphs.values()].find((t) => t.avatarId === id);
     const moves = this.power && MOVES[this.power];
+    const stance = this.power === "VORAX" ? game.room.state.avatars.get(id)?.stance ?? "" : "", g = this.grip;
+    if (stance !== g.stance) this.grip = { stance, at: now, was: g.stance, left: now };
+    if (this.power === "VORAX") {
+      const t = now - this.grip.at, past = now - this.grip.left;
+      // The throw is already on its way back while he still holds them, so that it lets go when the server does.
+      if (stance === "HOLD") return { clip: t < HOLD - 0.38 ? "grab" : "throw", time: t < HOLD - 0.38 ? 0.25 + t : t - HOLD + 0.38, weight: 1 };
+      if (stance === "PLUNGE") return { clip: "slam", time: Math.min(0.36, t * 1.3), weight: Math.min(1, t / 0.08) };
+      if (this.grip.was === "HOLD" && past < 0.55) return { clip: "throw", time: 0.38 + past, weight: Math.min(1, (0.55 - past) / 0.2) };
+      if (this.grip.was === "PLUNGE" && past < 0.62) return { clip: "slam", time: 0.49 + past, weight: Math.min(1, (0.62 - past) / 0.2) };
+    }
     if (moves) return this.casting(moves, now, since, reveal, ring, on);
     if (ring && ring.castId !== this.slam?.castId) this.slam = { castId: ring.castId, at: now, windup: Math.max(0.1, (ring.endsAt - ring.startsAt) / 1000) };
     // The ring going early means that the slam was called off.
@@ -330,7 +349,7 @@ class Body {
     if (heave) return heave;
     const swing = m.claws && this.game.swings.get(this.id);
     const span = m.clawFor ?? 0.44;
-    if (swing && now - swing.at < span - 0.02) return on(m.claws![swing.count % 2], now - swing.at, span);
+    if (swing && now - swing.at < span - 0.02) return on(m.claws![swing.count % m.claws!.length], (now - swing.at) * (m.clawRate ?? 1), span * (m.clawRate ?? 1));
     const thrown = now - (this.game.firedAt.get(this.id) ?? -Infinity);
     if (m.throws.length && thrown < m.throwFor) return { clip: m.throws[(this.game.throws.get(this.id) ?? 0) % m.throws.length], time: thrown, weight: Math.min(1, (m.throwFor - thrown) / 0.2), aims: true };
     return reveal && this.power ? on("roar", since * m.roar, 1.55 * m.roar) : undefined;
@@ -501,7 +520,7 @@ interface Moves {
   /** Clips for thrown shots, in turn, and how long the arm stays up. */
   throws: string[]; throwFor: number;
   /** Clips for strikes, in turn. */
-  claws?: string[]; clawFor?: number;
+  claws?: string[]; clawFor?: number; clawRate?: number;
   /** Speed of the clip played while transforming. */
   roar: number;
 }
@@ -512,6 +531,7 @@ const MOVES: Partial<Record<AlienPowerId, Moves>> = {
   GHOSTFREAK: { power: { clip: "hide", lands: 0.4, tail: 0.55 }, second: { clip: "phase", lands: 0.36, tail: 0.92, windup: 0.35 }, throws: [], throwFor: 0, claws: ["grasp_r", "grasp_l"], clawFor: 0.7, roar: 1 },
   FEEDBACK: { power: { clip: "pulse", lands: 0.82, tail: 0.6 }, second: { clip: "deploy", lands: 0.42, tail: 0.5, windup: 0.4 }, throws: ["arc_r", "arc_l"], throwFor: 0.5, roar: 1 },
   CANNONBOLT: { power: { clip: "curl", lands: 0.5, tail: 0.3 }, second: { clip: "leap", lands: 0.35, tail: 0.3, windup: 0.35 }, throws: [], throwFor: 0, claws: ["ram_l", "ram_r"], clawFor: 0.85, roar: 1 },
+  VORAX: { power: { clip: "roar", lands: 0.56, tail: 0.95 }, second: { clip: "grab", lands: 0.25, tail: 0.3, windup: 0.25 }, throws: [], throwFor: 0, claws: ["rake_ur", "rake_ll", "rake_ul", "rake_lr"], clawFor: 0.46, clawRate: 1.4, roar: 1 },
 };
 
 /** The marsh light in Hollowmere's open skull. */
@@ -520,6 +540,10 @@ const WISP = [["Head", 0.3, 0.42]] as const;
 /** Where Infernix burns: the bone, and the width and height of the flame. */
 const FIRE = [["Head", 0.78, 0.8], ["LArmPalm", 0.4, 0.56], ["RArmPalm", 0.4, 0.56]] as const;
 
+/** Seconds Vorax keeps hold of someone before the throw, as on the server. */
+const HOLD = 0.85;
+/** A whole number of events for a rate that is seldom whole. */
+const beatOf = (n: number) => Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
 /** Seconds into their clips at which the slam lands and the boulder leaves the hand, and the server's windup for the latter. */
 const SLAM_LANDS = 1.29, THROW_LEAVES = 0.77, HEAVE = 0.7;
 /** Upper right, lower left, upper left, lower right. */

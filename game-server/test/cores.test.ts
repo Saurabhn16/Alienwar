@@ -24,7 +24,7 @@ function seeded(seed: string): Rng {
   };
 }
 /** Critical values at p = 0.001 by degrees of freedom. */
-const CRITICAL = [0, 10.83, 13.82, 16.27, 18.47, 20.52, 22.46];
+const CRITICAL = [0, 10.83, 13.82, 16.27, 18.47, 20.52, 22.46, 24.32];
 
 function setup(extra: Partial<CoreServiceOptions> = {}) {
   const w = createWorld(), log: RollLogEntry[] = [];

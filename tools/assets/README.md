@@ -24,3 +24,4 @@ Never run gltf-transform's `dedup()` on materials here. Textureless materials lo
 - `testudon.py` in Blender, then `creature-pack.mjs`: the rolling alien. The game itself pulls the limbs into the shell and turns the ball.
 - `drone.py` in Blender, then `drone-pack.mjs`: Arcmantle's drone.
 - `ground-pack.mjs`: the broken road and the sky pictures.
+- `vorax_shape.py` in Blender, then `vorax.py` (which runs `vorax_motion.py`), then `creature-pack.mjs`: the four-armed bruiser. Shows how to give a body a second pair of arms.

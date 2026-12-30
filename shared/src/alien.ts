@@ -13,6 +13,7 @@ export const ALIENS = {
   XLR8: { name: "Velocyte", rarity: "UNCOMMON", summary: "Faster than anyone, with claws instead of a gun. Dash through enemies to cut them, and hold jump beside a wall to run along it" },
   DIAMONDHEAD: { name: "Crystalon", rarity: "RARE", summary: "Fire heavy crystal lances instead of bullets, raise a wall that stops shots, and hurl a fan of shards" },
   CANNONBOLT: { name: "Testudon", rarity: "EPIC", summary: "Curl into your shell and roll through everyone in the way, leap and crash down, and ram with a horned skull" },
+  VORAX: { name: "Vorax", rarity: "LEGENDARY", summary: "Four claws that hardly stop. Strike in mid-air to slam down, seize an enemy and hurl them, and fly into a rage" },
 } as const satisfies Record<string, { name: string; rarity: AlienRarity; summary: string }>;
 export type AlienPowerId = keyof typeof ALIENS;
 export const ALIEN_IDS = Object.keys(ALIENS) as AlienPowerId[];
@@ -32,7 +33,7 @@ export interface BoxOpenRequest { requestId: string; boxId: string }
 export interface ServerMessages {
   "alien:ability:windup": { castId: string; avatarId: string; powerId: AlienPowerId; endsAt: number; origin: Vec3; radius: number };
   "alien:ability:activated": { castId: string; avatarId: string; powerId: AlienPowerId; level: AlienLevel };
-  "alien:ability:effect": { castId: string; kind: "PULSE" | "SHOCKWAVE" | "CRASH"; position: Vec3; radius: number; affected: string[] };
+  "alien:ability:effect": { castId: string; kind: "PULSE" | "SHOCKWAVE" | "CRASH" | "RUPTURE"; position: Vec3; radius: number; affected: string[] };
   /** A thrown fireball going off. */
   "combat:blast": { avatarId: string; position: Vec3; radius: number; affected: string[] };
   /** One crystal shard breaking. `victimId` is empty if it met no body. */

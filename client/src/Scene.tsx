@@ -273,7 +273,7 @@ function Entities({ game }: { game: Game }) {
     for (const s of game.punches.splice(0)) {
       const at = new THREE.Vector3(s.position.x, s.position.y, s.position.z);
       fx.emit({ at, count: 12, color: "#8b8378", size: 0.14, grow: 1.1, life: 0.45, speed: 2.2, alpha: 0.35 });
-      fx.emit({ at, count: s.power === "XLR8" ? 16 : 10, color: s.power === "XLR8" || s.power === "GHOSTFREAK" ? SPECIES[s.power].glow : SLAM_COLOR, size: s.power === "XLR8" ? 0.04 : 0.05, life: 0.22, speed: s.power === "XLR8" ? 5.5 : 4, glow: true });
+      fx.emit({ at, count: s.power === "XLR8" ? 16 : 10, color: s.power === "XLR8" || s.power === "GHOSTFREAK" || s.power === "VORAX" ? SPECIES[s.power].glow : SLAM_COLOR, size: s.power === "XLR8" ? 0.04 : 0.05, life: 0.22, speed: s.power === "XLR8" ? 5.5 : 4, glow: true });
       // What Hollowmere drains flies back to him.
       const to = s.power === "GHOSTFREAK" && s.body && state.avatars.get(s.by!);
       if (to) for (let i = 0; i < 18; i++) fx.emit({ at: at.clone().add(P.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)), count: 1, color: SPECIES.GHOSTFREAK.glow, size: 0.05, life: 0.45 + Math.random() * 0.25, push: new THREE.Vector3(to.x - at.x, to.y + 1.3 - at.y, to.z - at.z).multiplyScalar(2.6), speed: 0.4, glow: true });
@@ -470,8 +470,8 @@ const WAVE = {
   fragmentShader: "uniform float uK,uStrength;uniform vec3 uColor;varying vec3 vN;varying vec3 vV;varying vec3 vP;void main(){float rim=pow(1.-abs(dot(vN,vV)),3.);float arc=pow(abs(sin(atan(vP.z,vP.x)*9.+vP.y*14.+uK*30.)),24.);gl_FragColor=vec4(uColor*2.4,(rim*.7+arc*.45)*(1.-uK)*uStrength);}",
 };
 function PulseWave({ p, fx }: { p: Pulse; fx: Effects }) {
-  const mesh = useRef<THREE.Mesh>(null!), slam = p.kind !== "PULSE", color = p.kind === "PULSE" ? PULSE_COLOR : p.kind === "CRASH" ? "#6b5a45" : SLAM_COLOR;
-  const uniforms = useMemo(() => ({ uK: { value: 0 }, uColor: { value: new THREE.Color(color) }, uStrength: { value: p.kind === "PULSE" ? 0.5 : 1 } }), [color, p.kind]);
+  const mesh = useRef<THREE.Mesh>(null!), slam = p.kind !== "PULSE", color = p.kind === "PULSE" ? PULSE_COLOR : p.kind === "CRASH" ? "#6b5a45" : p.kind === "RUPTURE" ? SPECIES.VORAX.glow : SLAM_COLOR;
+  const uniforms = useMemo(() => ({ uK: { value: 0 }, uColor: { value: new THREE.Color(color) }, uStrength: { value: p.kind === "PULSE" ? 0.5 : p.kind === "RUPTURE" ? 0.35 : 1 } }), [color, p.kind]);
   useFrame((_, dt) => {
     const k = Math.min(1, (performance.now() - p.bornAt) / 550), size = Math.max(0.01, p.radius * (1 - (1 - k) ** 3));
     // A slam hugs the ground and throws up the road; a pulse is a dome.

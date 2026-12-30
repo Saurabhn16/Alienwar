@@ -11,6 +11,8 @@ export interface KilnbackLevel extends LevelBase { range: number; damage: number
 
 export interface CannonboltLevel extends LevelBase { durationMs: number; speed: number; damage: number }
 
+export interface VoraxLevel extends LevelBase { durationMs: number; damageScale: number }
+
 export interface AlienPowerDefinition<L extends LevelBase = LevelBase> {
   id: AlienPowerId;
   /** The telegraph opponents see and hear. Must be above zero. */
@@ -177,6 +179,29 @@ export const TESTUDON_RAM = { windupMs: 260, cooldownMs: 900, range: 2.4, arcDeg
 /** Second attack: eight metres through the air, and down on whoever is there. Jumping as he lands avoids it. */
 export const TESTUDON_LEAP = { windupMs: 350, cooldownMs: 13_000, rise: 7.5, speed: 7.5, radius: 3.5, damage: 30, push: 2.5, pushMs: 260 } as const;
 export const TESTUDON_PASSIVE = { damageScale: 0.85, pushScale: 0.5, speedScale: 0.93 } as const;
+
+export const VORAX: AlienPowerDefinition<VoraxLevel> = {
+  id: "VORAX",
+  windupMs: 600,
+  counterplayHint: "Run while he roars, and stay out of reach until the violet light dies down.",
+  levels: {
+    1: { cooldownMs: 42_000, durationMs: 7_000, damageScale: 1.25 },
+    2: { cooldownMs: 40_000, durationMs: 8_000, damageScale: 1.3 },
+    3: { cooldownMs: 38_000, durationMs: 9_000, damageScale: 1.35 },
+  },
+};
+/** While raging: how much of each strike's cooldown is left, how much faster he runs, and the share of damage that still gets through. */
+export const VORAX_RAGE = { windupMoveScale: 0.3, hasteScale: 0.7, speedScale: 1.15, takenScale: 0.8 } as const;
+/** In place of the gun: four claws in turn. Each is light, but they hardly stop. */
+export const VORAX_CLAWS = { windupMs: 150, cooldownMs: 390, range: 2.6, arcDeg: 95, damage: 20 } as const;
+/** A strike made in the air. He hangs for a moment, then comes down on all four hands; jumping as he lands avoids it. */
+export const VORAX_SLAM = { minHeight: 0.25, hangMs: 260, lift: 3.4, fall: 18, cooldownMs: 7_000, radius: 4, damage: 28, push: 2, pushMs: 240 } as const;
+/** Second attack: seizes whoever is nearest in front, carries them for a moment and hurls them. Being thrown against a wall hurts again. They can shoot him all the while. */
+export const VORAX_GRAB = {
+  windupMs: 250, holdMs: 850, cooldownMs: 14_000, missCooldownMs: 4_000, range: 2.9, arcDeg: 70, reach: 0.95, lift: 0.9, moveScale: 0.5,
+  distance: 8, flightMs: 480, toss: 2.4, damage: 30, wallDamage: 20,
+} as const;
+export const VORAX_PASSIVE = { damageScale: 0.85, pushScale: 0.6 } as const;
 
 export function validateDefinition(def: AlienPowerDefinition): void {
   if (!(def.windupMs > 0)) throw new Error(`${def.id}: windupMs must be above zero`);

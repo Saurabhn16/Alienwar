@@ -2,7 +2,7 @@ import type { Vec3 } from "@last16/shared";
 import type { MatchState } from "../../state/MatchState";
 import type { Actor } from "../alien/Actor";
 import { sendNearby, type GameWorld } from "../alien/AbilityHandler";
-import { ARCMANTLE_ARC as ARC, CRYSTALON_LANCE, DIAMONDHEAD_PASSIVE, FEEDBACK_PASSIVE, INFERNIX_BOLT, TESTUDON_PASSIVE, TESTUDON_ROLL, TOLLGAR_PASSIVE } from "../alien/AlienBalanceConfig";
+import { ARCMANTLE_ARC as ARC, CRYSTALON_LANCE, DIAMONDHEAD_PASSIVE, FEEDBACK_PASSIVE, INFERNIX_BOLT, TESTUDON_PASSIVE, TESTUDON_ROLL, TOLLGAR_PASSIVE, VORAX_PASSIVE, VORAX_RAGE } from "../alien/AlienBalanceConfig";
 import { BLASTER, VITALS } from "./CombatConfig";
 import { trace } from "./flight";
 
@@ -27,7 +27,7 @@ export class CombatService {
   fire(shooter: Actor, aim: Vec3): void {
     const now = this.world.now(), { own, avatar } = shooter;
     if (!shooter.alive || avatar.revealEndsAt > now || own.reloadEndsAt > 0 || now < shooter.nextShotAt) return;
-    if (shooter.powerId === "TOLLGAR" || shooter.powerId === "XLR8" || shooter.powerId === "GHOSTFREAK" || shooter.powerId === "CANNONBOLT") return; // these use their hands
+    if (shooter.powerId === "TOLLGAR" || shooter.powerId === "XLR8" || shooter.powerId === "GHOSTFREAK" || shooter.powerId === "CANNONBOLT" || shooter.powerId === "VORAX") return; // these use their hands
     if (own.ammo === 0) return this.reload(shooter);
     const thrown = shooter.powerId === "KILNBACK" ? INFERNIX_BOLT : shooter.powerId === "DIAMONDHEAD" ? CRYSTALON_LANCE : undefined;
     const arcs = shooter.powerId === "FEEDBACK";
@@ -107,6 +107,7 @@ export class CombatService {
     if (!victim.alive || victim.avatar.phasing || !(amount > 0)) return;
     if (victim.powerId === "TOLLGAR") amount *= TOLLGAR_PASSIVE.damageScale;
     if (victim.powerId === "CANNONBOLT") amount *= victim.roll ? TESTUDON_ROLL.damageScale : TESTUDON_PASSIVE.damageScale;
+    if (victim.powerId === "VORAX") amount *= VORAX_PASSIVE.damageScale * (victim.rage ? VORAX_RAGE.takenScale : 1);
     const { own } = victim, absorbed = Math.min(own.shield, amount);
     own.shield -= absorbed;
     own.health = Math.max(0, own.health - (amount - absorbed));

@@ -132,6 +132,17 @@ export interface AlienPowerDefinition<P extends object = Record<string, number>>
 
 - **Second attack (F):** a leap of about 8 m. Everyone on the ground within 3.5 m of the landing takes 30 damage and is thrown 2.5 m; jumping avoids it. Cooldown 13 s.
 
+### VORAX (Legendary, "Vorax", close combat)
+- **Passive:** takes 15% less damage and 40% less of any push.
+- **Instead of the gun (Rapid Strike):** four claws in turn. 0.15 s windup, 2.6 m, 20 damage every 0.39 s.
+- **Strike in mid-air (Ground Slam):** he hangs for 0.26 s, then comes down. Everyone on the ground within 4 m takes 28 damage and is pushed 2 m; jumping avoids it. Cooldown 7 s. Until it is ready a strike in the air is an ordinary one.
+- **Second attack (F, Grab & Throw):** 0.25 s windup, 2.9 m, 70° in front. Holds the nearest enemy for 0.85 s, walking at half speed, then hurls them about 8 m: 30 damage, and 20 more if a wall stops them. The victim drops what they were doing but can turn and shoot. Curling up, phasing or leaping cannot be grabbed. Cooldown 14 s, or 4 s after a miss.
+- **Active (Rage Mode):** he roars, then moves 15% faster, strikes 30% sooner, and lets through 20% less damage. More damage on every attack.
+
+| Windup | Lasts | Damage | Cooldown |
+|---|---|---|---|
+| 0.6 s | 7 / 8 / 9 s | +25 / 30 / 35% | 42 / 40 / 38 s |
+
 ### GHOSTFREAK (Common, stealth)
 - **Passive:** crouched footsteps are heard at 50% of normal distance.
 - **Active:** model fades to partial opacity and footsteps quieten by 60%. Striking, sprinting or taking damage ends it. Always leaves a visible shimmer.

@@ -3,7 +3,7 @@ import {
 } from "@last16/shared";
 import { AlienCoreSchema, type AvatarSchema, type PlayerSchema } from "../../state/MatchState";
 import { BLASTER, VITALS } from "../combat/CombatConfig";
-import { GLOBAL, TESTUDON_PASSIVE, VELOCYTE_PASSIVE } from "./AlienBalanceConfig";
+import { GLOBAL, TESTUDON_PASSIVE, VELOCYTE_PASSIVE, VORAX_RAGE } from "./AlienBalanceConfig";
 
 /** Server-side view of one participant: joins the roster entry and the avatar, which clients cannot link. */
 export class Actor {
@@ -19,6 +19,12 @@ export class Actor {
   roll?: { dx: number; dz: number; speed: number; damage: number; bounced: boolean; hits: Map<unknown, number> };
   /** In the air on a leap, which ends by crashing down. */
   leap?: { dx: number; dz: number; landed: boolean };
+  /** In Vorax's grip: carried about, but still able to shoot. */
+  held?: Actor;
+  /** Hanging in the air before the slam, then falling. */
+  plunge?: { dropsAt: number; falling: boolean };
+  /** Vorax's rage, while it lasts. */
+  rage?: { damageScale: number };
   windupMoveScale = 1;
   /** Upward speed while jumping. */
   rise = 0;
@@ -64,7 +70,7 @@ export class Actor {
     this.avatar.powerId = powerId;
     this.avatar.level = core.level;
     this.recharges = [];
-    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = this.own.phaseReadyAt = this.own.droneReadyAt = this.own.leapReadyAt = 0;
+    this.own.shardsReadyAt = this.own.meleeReadyAt = this.own.boulderReadyAt = this.own.eruptionReadyAt = this.own.phaseReadyAt = this.own.droneReadyAt = this.own.leapReadyAt = this.own.grabReadyAt = this.own.slamReadyAt = 0;
     return core;
   }
 
@@ -83,5 +89,5 @@ export class Actor {
   slowPct(now: number) {
     return Math.min(GLOBAL.maxSlowPct, this.slows.reduce((max, s) => (now < s.until ? Math.max(max, s.pct) : max), 0));
   }
-  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale * (this.powerId === "XLR8" ? VELOCYTE_PASSIVE.speedScale : this.powerId === "CANNONBOLT" ? TESTUDON_PASSIVE.speedScale : 1); }
+  speedScale(now: number) { return (1 - this.slowPct(now) / 100) * this.windupMoveScale * (this.powerId === "XLR8" ? VELOCYTE_PASSIVE.speedScale : this.powerId === "CANNONBOLT" ? TESTUDON_PASSIVE.speedScale : this.rage ? VORAX_RAGE.speedScale : 1); }
 }

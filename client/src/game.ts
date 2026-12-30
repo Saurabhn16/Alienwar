@@ -5,10 +5,10 @@ import {
   type ServerMessages, type ServerMessageType, type Vec3,
 } from "@last16/shared";
 import type { MatchState } from "../../game-server/src/state/MatchState";
-import { playArc, playBlast, playCrumble, playEmber, playHeave, playHit, playLance, playPulse, playPunch, playReveal, playShard, playShot, playSlam, playSwing, playThrow, playWindup } from "./sound";
+import { playArc, playBlast, playCrumble, playEmber, playHeave, playHit, playLance, playPulse, playPunch, playReveal, playRoar, playShard, playShot, playSlam, playSwing, playThrow, playWindup } from "./sound";
 
 export interface Telegraph { castId: string; avatarId: string; startsAt: number; endsAt: number; radius: number; powerId: AlienPowerId }
-export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE" | "CRASH"; x: number; z: number; radius: number; bornAt: number }
+export interface Pulse { castId: string; kind: "PULSE" | "SHOCKWAVE" | "CRASH" | "RUPTURE"; x: number; z: number; radius: number; bornAt: number }
 
 export interface Shot { avatarId: string; from: Vec3; to: Vec3; hit: boolean }
 export interface Blast { position: Vec3; radius: number }
@@ -108,6 +108,8 @@ export class Game {
     });
     on("alien:ability:cancelled", (g, m) => g.telegraphs.delete(m.castId));
     on("alien:ability:activated", (g, m) => {
+      const caster = g.room.state.avatars.get(m.avatarId);
+      if (m.powerId === "VORAX" && caster) playRoar(g.volumeAt(caster));
       g.telegraphs.delete(m.castId);
       const at = g.room.state.avatars.get(m.avatarId);
       if (m.powerId === "KILNBACK" && at) playThrow(g.volumeAt(at));
@@ -163,6 +165,10 @@ export class Game {
       }
     });
     on("combat:throw", (g, m) => {
+      if (g.room.state.avatars.get(m.avatarId)?.powerId === "VORAX") {
+        if (m.avatarId === g.avatarId) { g.hitAt = performance.now(); playHit(); }
+        return playHeave(g.volumeAt(m.position));
+      }
       const crystal = g.room.state.avatars.get(m.avatarId)?.powerId === "DIAMONDHEAD";
       g.firedAt.set(m.avatarId, performance.now() / 1000);
       g.throws.set(m.avatarId, (g.throws.get(m.avatarId) ?? 0) + 1);
@@ -284,6 +290,7 @@ export class Game {
     if (power === "GHOSTFREAK") return { label: "Phase", doing: "Phasing", readyAt: own.phaseReadyAt };
     if (power === "FEEDBACK") return { label: "Drone", doing: "Launching", readyAt: own.droneReadyAt };
     if (power === "CANNONBOLT") return { label: "Leap", doing: "Leaping", readyAt: own.leapReadyAt };
+    if (power === "VORAX") return { label: "Grab", doing: "Grabbing", readyAt: own.grabReadyAt };
     if (power === "KILNBACK") return { label: "Erupt", doing: "Erupting", readyAt: own.eruptionReadyAt };
     if (power === "TOLLGAR") return { label: "Boulder", doing: "Lifting", readyAt: own.boulderReadyAt };
     return undefined;
@@ -296,9 +303,9 @@ export class Game {
     const { second } = this;
     if (!second || !this.crosshairAim) return;
     if (second.readyAt <= this.serverNow() && !this.me?.windupEndsAt) this.threwAt = performance.now();
-    const messages: Record<string, string> = { Boulder: "alien:boulder:throw", Erupt: "alien:eruption", Phase: "alien:phase", Drone: "alien:drone", Leap: "alien:leap" };
+    const messages: Record<string, string> = { Boulder: "alien:boulder:throw", Erupt: "alien:eruption", Phase: "alien:phase", Drone: "alien:drone", Leap: "alien:leap", Grab: "alien:grab" };
     // Close to a wall the crosshair rests on a point well off to one side, so what goes along the ground goes by the way he faces.
-    const aim = second.label === "Phase" || second.label === "Drone" || second.label === "Leap" ? { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } : this.crosshairAim();
+    const aim = second.label === "Phase" || second.label === "Drone" || second.label === "Leap" || second.label === "Grab" ? { x: -Math.sin(this.yaw), y: 0, z: -Math.cos(this.yaw) } : this.crosshairAim();
     this.room.send(messages[second.label] ?? "alien:shards:throw", { requestId: this.requestId(), aim });
   }
 
@@ -317,6 +324,7 @@ export class Game {
     if (power === "TOLLGAR") return { name: "fists", count: 4, verb: "Punch", intervalMs: 800 };
     if (power === "GHOSTFREAK") return { name: "hands", count: 2, verb: "Grasp", intervalMs: 750 };
     if (power === "CANNONBOLT") return { name: "skull", count: 1, verb: "Ram", intervalMs: 900 };
+    if (power === "VORAX") return { name: "claws", count: 4, verb: "Slash", intervalMs: this.me?.raging ? 273 : 390 };
     if (power === "XLR8") return { name: "claws", count: 2, verb: "Claw", intervalMs: 340 };
     return undefined;
   }

@@ -13,6 +13,7 @@ import { InfernoService } from "../src/systems/combat/InfernoService";
 import { MeleeService } from "../src/systems/combat/MeleeService";
 import { ShardService } from "../src/systems/combat/ShardService";
 import { TestudonService } from "../src/systems/combat/TestudonService";
+import { VoraxService } from "../src/systems/combat/VoraxService";
 import { moveActor } from "../src/systems/movement";
 
 export const IDLE = { mx: 0, mz: 0, sprint: false, yaw: 0 };
@@ -38,7 +39,7 @@ export function createWorld() {
   const combat = new CombatService(world, state, {
     onFired: (a) => abilities.interrupt(a, "FIRED"),
     onDamaged: (a) => abilities.interrupt(a, "DAMAGED"),
-    onEliminated: (a) => { abilities.stop(a); shards.stop(a); melee.stop(a); phases.stop(a); boulders.stop(a); inferno.stop(a); drones.stop(a); testudon.stop(a); },
+    onEliminated: (a) => { abilities.stop(a); shards.stop(a); melee.stop(a); phases.stop(a); boulders.stop(a); inferno.stop(a); drones.stop(a); testudon.stop(a); vorax.stop(a); },
     throwBolt: (a, dir) => (a.powerId === "DIAMONDHEAD" ? shards.throwLance(a, dir) : inferno.throwBolt(a, dir)),
   }, () => 0);
   const shards = new ShardService(world, state, combat);
@@ -49,6 +50,7 @@ export function createWorld() {
   const inferno = new InfernoService(world, state, combat, fire);
   const drones = new DroneService(world, state, combat);
   const testudon = new TestudonService(world, state, combat, new AlienCounterplayService(), abilities);
+  const vorax = new VoraxService(world, state, combat, new AlienCounterplayService(), (a) => { for (const s of [abilities, shards, melee, phases, boulders, inferno, testudon, vorax]) s.stop(a); });
   return {
     state, world, actors, sent, abilities, combat,
     now: () => now,
@@ -64,11 +66,12 @@ export function createWorld() {
     },
     cast(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { abilities.use(actor, { requestId: `r${requests++}`, aim }); },
     throwShards(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { shards.use(actor, { requestId: `r${requests++}`, aim }); },
-    strike(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { melee.use(actor, { requestId: `r${requests++}`, aim }); },
+    strike(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { if (!vorax.plunge(actor)) melee.use(actor, { requestId: `r${requests++}`, aim }); },
     phase(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { phases.use(actor, { requestId: `r${requests++}`, aim }); },
     hurl(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { boulders.use(actor, { requestId: `r${requests++}`, aim }); },
     launchDrone(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { drones.use(actor, { requestId: `r${requests++}`, aim }); },
     leap(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { testudon.leap(actor, { requestId: `r${requests++}`, aim }); },
+    grab(actor: Actor, aim: Vec3 = { x: 1, y: 0, z: 0 }) { vorax.grab(actor, { requestId: `r${requests++}`, aim }); },
     erupt(actor: Actor) { inferno.erupt(actor, { requestId: `r${requests++}`, aim: { x: 1, y: 0, z: 0 } }); },
     /** Runs whole server ticks. */
     run(ms: number, inputs = new Map<Actor, typeof IDLE & { crouch?: boolean; jump?: boolean }>()) {
@@ -85,6 +88,7 @@ export function createWorld() {
         inferno.tick(dt);
         drones.tick();
         testudon.tick();
+        vorax.tick();
         abilities.tick();
       }
     },
